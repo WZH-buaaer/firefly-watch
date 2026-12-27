@@ -1,0 +1,95 @@
+package firefly.engine;
+
+import firefly.data.Point;
+import firefly.data.TowerType;
+
+/**
+ * 一座塔的运行状态。属性数值由类型、等级和本局遗物共同计算。
+ * 已射出的弹药保留对发射者的引用，拆塔后仍按发射时的数值结算。
+ */
+public final class Tower {
+    public static final int MAX_LEVEL = 3;
+
+    private final int slot;
+    private final TowerType type;
+    private final Point center;
+    private int level = 1;
+    private int spent;
+    private Target target = Target.FIRST;
+    private int kills;
+    private int cooldown;
+    private boolean flip;
+
+    Tower(int slot, TowerType type, Point center) {
+        this.slot = slot;
+        this.type = type;
+        this.center = center;
+        this.spent = type.cost();
+    }
+
+    public int slot() {
+        return slot;
+    }
+
+    public TowerType type() {
+        return type;
+    }
+
+    public int level() {
+        return level;
+    }
+
+    public Target target() {
+        return target;
+    }
+
+    public int kills() {
+        return kills;
+    }
+
+    /** 退还总投入的七成，最后一次性向下取整，避免多次升级引入舍入误差。 */
+    public int refund() {
+        return spent * 7 / 10;
+    }
+
+    public boolean flip() {
+        return flip;
+    }
+
+    public int cooldown() {
+        return cooldown;
+    }
+
+    Point center() {
+        return center;
+    }
+
+    void upgrade() {
+        spent += type.upgrade(level);
+        level++;
+    }
+
+    void target(Target next) {
+        target = next;
+    }
+
+    void creditKill() {
+        kills++;
+    }
+
+    void reload() {
+        cooldown = 0;
+    }
+
+    boolean readyToShoot() {
+        if (cooldown > 0) {
+            cooldown--;
+        }
+        return cooldown == 0;
+    }
+
+    void firedAt(Enemy enemy, int interval) {
+        flip = enemy.x() < center.x();
+        cooldown = interval;
+    }
+}

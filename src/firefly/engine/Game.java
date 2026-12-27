@@ -1,0 +1,385 @@
+package firefly.engine;
+
+import firefly.data.Difficulty;
+import firefly.data.Point;
+import firefly.data.Relic;
+import firefly.data.Spawn;
+import firefly.data.Stage;
+import firefly.data.TowerType;
+import firefly.data.Waves;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Random;
+
+import static firefly.engine.Fx.Kind;
+
+/**
+ * 单局模拟器。外部只能提交操作或推进一个逻辑帧，所有写入都在同一线程完成。
+ * 模拟器不依赖 Swing、音频和系统时钟。相同初始配置及操作序列可重建同一局。
+ */
+public final class Game {
+    public static final int TICKS_PER_SECOND = 30;
+    private static final int EFFECT_LIMIT = 512;
+    private static final int HEART_BONUS = 4;
+    private static final int COIN_BONUS = 2;
+
+    private final Stage stage;
+    private final Difficulty difficulty;
+    private final long seed;
+    private final Combat combat;
+    private final Random relicRandom;
+    private final ArrayDeque<Fx> effects = new ArrayDeque<>();
+
+    // 保持建塔顺序作为攻击的固定顺序，避免容器的迭代次序影响回放。
+    private final List<Tower> towers = new ArrayList<>();
+    private final List<Tower> towerView = Collections.unmodifiableList(towers);
+    private final List<Relic> relics = new ArrayList<>();
+    private final List<Relic> relicView = Collections.unmodifiableList(relics);
+    private List<Relic> offers = List.of();
+    private final int[] cooldowns = new int[Skill.values().length];
+
+    private Phase phase = Phase.READY;
+    private List<Spawn> plan = List.of();
+    private int tick;
+    private int wave;
+    private int waveTick;
+    private int spawned;
+    private int maxLives;
+    private int lives;
+    private int coins;
+    private int kills;
+    private int baseScore;
+
+    public Game(Stage stage, Difficulty difficulty, long seed) {
+        this.stage = Objects.requireNonNull(stage);
+        this.difficulty = Objects.requireNonNull(difficulty);
+        this.seed = seed;
+        coins = stage.coins();
+        lives = maxLives = stage.lives();
+
+        // 战斗和遗物使用独立的随机数序列。多开一炮不会改变未来的三选一。
+        relicRandom = new Random(seed);
+        combat = new Combat(this, seed ^ 0x5EEDBEEFL);
+    }
+
+    public Stage stage() {
+        return stage;
+    }
+
+    public Difficulty difficulty() {
+        return difficulty;
+    }
+
+    public long seed() {
+        return seed;
+    }
+
+    public Phase phase() {
+        return phase;
+    }
+
+    public int tick() {
+        return tick;
+    }
+
+    /** 开局为零，战斗中为当前波数，休整时为已完成波数。 */
+    public int wave() {
+        return wave;
+    }
+
+    public int lives() {
+        return lives;
+    }
+
+    public int maxLives() {
+        return maxLives;
+    }
+
+    public int coins() {
+        return coins;
+    }
+
+    public int kills() {
+        return kills;
+    }
+
+    public int score() {
+        return difficulty == Difficulty.HARD ? baseScore * 3 / 2 : baseScore;
+    }
+
+    /** 波次剩余量包含两部分，场上存活的敌人和等待刷出的敌人。 */
+    public int remaining() {
+        return enemies().size() + plan.size() - spawned;
+    }
+
+    public int spawned() {
+        return spawned;
+    }
+
+    public int waveSize() {
+        return plan.size();
+    }
+
+    public int cooldown(Skill skill) {
+        return cooldowns[skill.ordinal()];
+    }
+
+    public int duration(Skill skill) {
+        return owns(Relic.HOURGLASS) ? shortened(skill.cooldown()) : skill.cooldown();
+    }
+
+    public List<Relic> relics() {
+        return relicView;
+    }
+
+    public List<Relic> offers() {
+        return offers;
+    }
+
+    public List<Tower> towers() {
+        return towerView;
+    }
+
+    public Tower tower(int slot) {
+        for (Tower tower : towers) {
+            if (tower.slot() == slot) {
+                return tower;
+            }
+        }
+        return null;
+    }
+
+    public List<Enemy> enemies() {
+        return combat.enemies();
+    }
+
+    public List<Shot> shots() {
+        return combat.shots();
+    }
+
+    /** 预览与实战使用同一套计算方法，面板展示基础伤害，不计随机暴击。 */
+    public double range(TowerType type, int level) {
+        return type.range(level) * (owns(Relic.LENS) ? 1.18 : 1.0);
+    }
+
+    public double damage(TowerType type, int level) {
+        return type.damage(level) * (owns(Relic.SUN) ? 1.2 : 1.0);
+    }
+
+    public int interval(TowerType type, int level) {
+        int ticks = type.interval(level);
+        return owns(Relic.GEAR) ? Math.max(1, (int) Math.round(ticks * 0.82)) : ticks;
+    }
+
+    boolean owns(Relic relic) {
+        return relics.contains(relic);
+    }
+
+    private boolean canManageTowers() {
+        return phase == Phase.READY || phase == Phase.ACTIVE;
+    }
+
+    /** 交易先校验全部条件，拒绝无效请求时不扣款，也不产生动画事件。 */
+    public boolean build(int slot, TowerType type) {
+        if (!canManageTowers() || type == null || coins < type.cost()) {
+            return false;
+        }
+        if (slot < 0 || slot >= stage.slots().size() || tower(slot) != null) {
+            return false;
+        }
+        Point center = stage.slots().get(slot);
+        towers.add(new Tower(slot, type, center));
+        coins -= type.cost();
+        emit(Fx.area(Kind.BUILD, center.x(), center.y(), 38));
+        return true;
+    }
+
+    public boolean upgrade(int slot) {
+        Tower tower = tower(slot);
+        if (!canManageTowers() || tower == null || tower.level() >= Tower.MAX_LEVEL) {
+            return false;
+        }
+        int cost = tower.type().upgrade(tower.level());
+        if (coins < cost) {
+            return false;
+        }
+        coins -= cost;
+        tower.upgrade();
+        emit(Fx.area(Kind.BUILD, tower.center().x(), tower.center().y(), 46));
+        return true;
+    }
+
+    public boolean sell(int slot) {
+        Tower tower = tower(slot);
+        if (!canManageTowers() || tower == null) {
+            return false;
+        }
+        towers.remove(tower);
+        coins += tower.refund();
+        emit(Fx.change(Kind.REWARD, tower.center().x(), tower.center().y(), tower.refund()));
+        return true;
+    }
+
+    public boolean target(int slot, Target mode) {
+        Tower tower = tower(slot);
+        if (!canManageTowers() || tower == null || mode == null || tower.target() == mode) {
+            return false;
+        }
+        tower.target(mode);
+        return true;
+    }
+
+    public boolean cast(Skill skill, int x, int y) {
+        if (phase != Phase.ACTIVE || skill == null || cooldown(skill) > 0) {
+            return false;
+        }
+        if (skill == Skill.NOVA && (x < 0 || x >= 1000 || y < 0 || y >= 690)) {
+            return false;
+        }
+        if (!combat.cast(skill, x, y)) {
+            return false;
+        }
+        cooldowns[skill.ordinal()] = duration(skill);
+        // 流星雨可能在下一次 step 前已消灭最后一个敌人。
+        checkOutcome();
+        return true;
+    }
+
+    public boolean startWave() {
+        if (phase != Phase.READY || wave >= stage.waves()) {
+            return false;
+        }
+        plan = List.copyOf(Waves.plan(stage, wave + 1, difficulty));
+        wave++;
+        waveTick = 0;
+        spawned = 0;
+        phase = Phase.ACTIVE;
+        return true;
+    }
+
+    /**
+     * 固定时间步，只有 ACTIVE 消耗游戏时间。相同出怪时间允许多个入口同时刷怪。
+     * 先递减技能计时器，后处理出怪、战斗及胜负，使所有操作对应清晰的帧边界。
+     */
+    public void step() {
+        if (phase != Phase.ACTIVE) {
+            return;
+        }
+        for (int i = 0; i < cooldowns.length; i++) {
+            if (cooldowns[i] > 0) {
+                cooldowns[i]--;
+            }
+        }
+        while (spawned < plan.size() && plan.get(spawned).tick() <= waveTick) {
+            combat.spawn(plan.get(spawned));
+            spawned++;
+        }
+        combat.advance();
+        waveTick++;
+        tick++;
+        checkOutcome();
+    }
+
+    void onKill(Enemy enemy) {
+        kills++;
+        int base = enemy.type().reward();
+        int amount = base + (owns(Relic.COIN) ? COIN_BONUS : 0);
+        coins += amount;
+        baseScore += base * 10;
+        emit(Fx.change(Kind.KILL, enemy.x(), enemy.y(), amount));
+    }
+
+    void onLeak(Enemy enemy) {
+        int lost = Math.min(lives, enemy.type().leak());
+        lives -= lost;
+        if (lost > 0) {
+            emit(Fx.change(Kind.LEAK, enemy.x(), enemy.y(), lost));
+        }
+    }
+
+    /** 最后一只怪正好扣光生命时优先判负，不能同时领取过关奖励。 */
+    private void checkOutcome() {
+        if (lives == 0) {
+            phase = Phase.LOST;
+            return;
+        }
+        if (remaining() > 0) {
+            return;
+        }
+
+        combat.clearShots();
+        for (Tower tower : towers) {
+            tower.reload();
+        }
+        int bonus = 18 + wave * 3;
+        coins += bonus;
+        baseScore += 100;
+        emit(Fx.change(Kind.REWARD, 500, 120, bonus));
+
+        if (wave == stage.waves()) {
+            phase = Phase.WON;
+            baseScore += 50 * lives;
+        } else if (wave % 2 == 0 && relics.size() < Relic.values().length) {
+            offers = drawRelics();
+            phase = Phase.CHOICE;
+        } else {
+            phase = Phase.READY;
+        }
+    }
+
+    /** 从未持有的遗物中无放回抽样，最多展示三个选项。 */
+    private List<Relic> drawRelics() {
+        List<Relic> pool = new ArrayList<>(List.of(Relic.values()));
+        pool.removeAll(relics);
+        List<Relic> result = new ArrayList<>(3);
+        while (result.size() < 3 && !pool.isEmpty()) {
+            int index = relicRandom.nextInt(pool.size());
+            result.add(pool.remove(index));
+        }
+        return List.copyOf(result);
+    }
+
+    public boolean choose(Relic relic) {
+        if (phase != Phase.CHOICE || relic == null || !offers.contains(relic)) {
+            return false;
+        }
+        relics.add(relic);
+        if (relic == Relic.HEART) {
+            maxLives += HEART_BONUS;
+            lives += HEART_BONUS;
+        } else if (relic == Relic.HOURGLASS) {
+            // 已经消耗的技能也按相同比例缩短剩余冷却。
+            for (int i = 0; i < cooldowns.length; i++) {
+                cooldowns[i] = shortened(cooldowns[i]);
+            }
+        }
+        offers = List.of();
+        phase = Phase.READY;
+        return true;
+    }
+
+    private static int shortened(int ticks) {
+        return (int) Math.round(ticks * 0.7);
+    }
+
+    void emit(Fx fx) {
+        if (effects.size() == EFFECT_LIMIT) {
+            effects.removeFirst();
+        }
+        effects.addLast(fx);
+    }
+
+    /** 返回一个不可修改的快照，旧事件只交付一次。 */
+    public List<Fx> drainEffects() {
+        if (effects.isEmpty()) {
+            return List.of();
+        }
+        List<Fx> snapshot = List.copyOf(effects);
+        effects.clear();
+        return snapshot;
+    }
+}

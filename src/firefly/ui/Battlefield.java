@@ -1,0 +1,347 @@
+package firefly.ui;
+
+import firefly.art.Art;
+import firefly.data.*;
+import firefly.data.Point;
+import firefly.engine.*;
+import firefly.store.Badge;
+import java.awt.*;
+import java.awt.geom.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
+import static firefly.play.Order.Op;
+import static firefly.ui.Ink.*;
+import firefly.ui.ForestPanel.Dialog;
+import firefly.ui.ForestPanel.Screen;
+
+/** 实战页。所有塔的预览值取自引擎，升级、遗物和难度变化后不会显示过期数值。 */
+final class Battlefield {
+    private final ForestPanel app;
+    private final Controls ui;
+    private Game game;
+    private String hint;
+    private int hover;
+    private boolean live;
+    private int forecastKey;
+    private Map<EnemyType,Integer> forecast = Map.of();
+
+    Battlefield(ForestPanel app) {
+        this.app=app;
+        this.ui=app.controls;
+    }
+
+    void draw(Graphics2D g) {
+        game=app.game;
+        live=app.playback==null && !app.ended() && game.phase()!=Phase.CHOICE;
+        hover=app.slotAt(ui.x-MAP_X,ui.y-MAP_Y);
+        hint=defaultHint();
+        g.setPaint(grad(0,H,c(0x101F35),c(0x081726)));
+        g.fillRect(0,0,W,H);
+        header(g);
+        terrain(g);
+        sidebar(g);
+        left(g,hint,26,801,16,MUTE);
+        right(g,clock(game.tick()),1334,801,16,MUTE);
+        if(game.phase()==Phase.CHOICE) choose(g);
+        if(app.ended()) finish(g);
+    }
+
+    private String defaultHint() {
+        if(app.playback!=null) return "录像回放    操作会按原先的顺序自动执行，按 P 暂停，按 F 调速。";
+        if(app.aiming) return "瞄准流星雨    左键点击敌群落点，右键取消。";
+        if(app.blueprint!=null) return "已选 "+app.blueprint.title()+"    点击带加号的空位建造，右键取消。";
+        if(app.selected>=0) return game.tower(app.selected)==null
+                ? "已选中空位    移到右侧植物上可预览射程，点击或按数字键建造。"
+                : "已选中防御塔    按 U 升级，点击目标模式更改攻击顺序。右键取消选择。";
+        if(game.phase()==Phase.READY && game.wave()==0) {
+            return "先点地图上的加号，再选右侧植物。建好两座塔后，按空格迎敌。";
+        }
+        return "空格  迎敌       1 至 4  选塔       Q  流星雨       E  霜之息       F  调速       P  暂停       右键  取消";
+    }
+
+    private void header(Graphics2D g) {
+        Art.cottage(g,55,44,63);
+        label(g,game.stage().name(),98,31,24,LIGHT);
+        left(g,(app.playback!=null?"回放   ":"第 "+game.stage().id()+" 关   ")+game.difficulty().title(),99,62,15,MUTE);
+        line(g,237,22,237,67,1.5f,EDGE);
+        heart(g,274,45,17);
+        label(g,game.lives()+" / "+game.maxLives(),303,45,23,LIGHT);
+        coin(g,440,45,17);
+        label(g,""+game.coins(),469,45,26,GOLD);
+        int wave=game.wave()+(game.phase()==Phase.READY?1:0);
+        label(g,"波次   "+wave+" / "+game.stage().waves(),569,34,20,LIGHT);
+        for(int i=0;i<game.stage().waves();i++) {
+            int w=169/game.stage().waves();
+            box(g,570+i*w,58,w-4,7,3,i>=wave?EDGE:(i+1==wave?GOLD:MINT),null);
+        }
+        label(g,"击退  "+game.kills(),791,30,18,MINT);
+        label(g,"得分  "+game.score(),791,59,18,LIGHT);
+        for(int i=0;i<game.relics().size();i++) {
+            Relic item=game.relics().get(i);
+            int x=944+i*38;
+            relic(g,item,x,45,33);
+            if(ui.over(x-19,22,38,46)) hint=item.title()+"    "+item.description();
+        }
+        ui.speaker(g,1092,22,app.book.sound(),app::toggleSound);
+        ui.button(g,1151,22,86,44,app.speed+" 倍",false,app::cycleSpeed);
+        ui.button(g,1248,22,90,44,"暂停",false,() -> app.dialog=Dialog.PAUSE);
+    }
+
+    private void terrain(Graphics2D g) {
+        Graphics2D m=(Graphics2D)g.create();
+        m.translate(MAP_X,MAP_Y);
+        m.clip(new RoundRectangle2D.Double(0,0,1000,690,32,32));
+        m.drawImage(app.mapImage(game.stage().id()),0,0,null);
+        Landscape.fireflies(m,app.time,32,1000,690);
+        if(live) {
+            ui.add(MAP_X,MAP_Y,1000,690,app::clickField);
+            preview(m);
+        }
+        for(int i=0;i<game.stage().slots().size();i++) {
+            Point p=game.stage().slots().get(i);
+            int x=(int)p.x(),y=(int)p.y();
+            Tower tower=game.tower(i);
+            boolean highlight=live && !app.aiming && (app.selected==i || hover==i);
+            if(tower==null) {
+                Art.slot(m,x,y,highlight || app.blueprint!=null);
+            } else {
+                if(highlight) {
+                    disk(m,x,y,43,alpha(GOLD,120));
+                    glow(m,x,y,65,alpha(GOLD,135));
+                }
+                Art.tower(m,tower.type(),tower.level(),x,y-4,81,app.time,tower.flip());
+                box(m,x-18,y+28,36,13,6,alpha(SKY,230),null);
+                for(int k=0;k<3;k++) {
+                    disk(m,x-10+10*k,y+34.5,3.2,k<tower.level()?GOLD:EDGE);
+                }
+            }
+        }
+        for(Enemy e:game.enemies()) drawEnemy(m,e);
+        for(Shot s:game.shots()) {
+            Color color=ACCENT[s.type().ordinal()];
+            double r=s.type()==TowerType.MORTAR?9:6;
+            glow(m,s.x(),s.y(),r*2.8,alpha(color,192));
+            disk(m,s.x(),s.y(),r+1,SKY);
+            disk(m,s.x(),s.y(),r,color);
+            disk(m,s.x()-1,s.y()-1,r*.51,LIGHT);
+        }
+        app.effects.draw(m);
+        if(app.aiming && ui.over(MAP_X,MAP_Y,1000,690)) {
+            int x=ui.x-MAP_X, y=ui.y-MAP_Y;
+            circle(m,x,y,Skill.NOVA.radius(),GOLD);
+            star(m,x,y,23,4,GOLD);
+        }
+        m.dispose();
+        box(g,MAP_X,MAP_Y,1000,690,16,null,EDGE);
+    }
+
+    private void preview(Graphics2D g) {
+        int i=app.selected==-1 ? hover : app.selected;
+        if(app.aiming || i<0) return;
+        Point point=game.stage().slots().get(i);
+        Tower tower=game.tower(i);
+        TowerType type=tower==null ? app.blueprint : tower.type();
+        int level=tower==null ? 1 : tower.level();
+        if(tower==null && app.selected!=-1) {
+            for(TowerType t:TowerType.values()) {
+                if(ui.over(1053,153+t.ordinal()*84,270,76)) type=t;
+            }
+        }
+        if(type!=null) circle(g,point.x(),point.y(),game.range(type,level),ACCENT[type.ordinal()]);
+    }
+
+    private void circle(Graphics2D g,double x,double y,double r,Color tint) {
+        disk(g,x,y,r,alpha(tint,38));
+        g.setStroke(new BasicStroke(2.5f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND,1,
+                new float[]{8,7},(float)(app.time*15%15)));
+        g.setColor(alpha(tint,202));
+        g.draw(new Ellipse2D.Double(x-r,y-r,2*r,2*r));
+    }
+
+    private void drawEnemy(Graphics2D g,Enemy e) {
+        int x=(int)Math.round(e.x()), y=(int)Math.round(e.y());
+        boolean boss=e.type()==EnemyType.BOSS;
+        int size=boss?84:51;
+        if(e.shielded()) {
+            disk(g,x,y,size*.59,alpha(ICE,67));
+            g.setColor(LIGHT);
+            g.setStroke(new BasicStroke(1.7f));
+            g.drawOval(x-30,y-30,60,60);
+        }
+        Art.enemy(g,e.type(),x,y,size,e.frozen()?0:app.time+x*.006,e.flip());
+        if(e.frozen()) {
+            disk(g,x,y,size*.51,alpha(ICE,126));
+            snow(g,x,y,17,LIGHT);
+        } else if(e.slowed()) {
+            snow(g,x+19,y+10,9,ICE);
+        }
+        int w=boss?76:38, top=y-size/2-10;
+        box(g,x-w/2-2,top-2,w+4,9,4,SKY,null);
+        int fill=(int)Math.ceil(w*e.hp()/e.maxHp());
+        box(g,x-w/2,top,fill,5,2,e.frozen()?ICE:boss?GOLD:ROSE,null);
+        if(Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
+            hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
+                    "    "+e.type().description();
+        }
+    }
+
+    private void sidebar(Graphics2D g) {
+        box(g,1036,92,304,690,18,grad(92,690,PANEL,DEEP),EDGE);
+        Tower selected=game.tower(app.selected);
+        if(selected==null) shop(g);
+        else manage(g,selected);
+        line(g,1056,502,1320,502,1.5f,EDGE);
+        label(g,"主动技能",1055,529,18,LIGHT);
+        for(Skill s:Skill.values()) skill(g,s);
+        if(game.phase()==Phase.READY) {
+            previewWave(g);
+            ui.button(g,1053,701,270,58,"迎战第 "+(game.wave()+1)+" 波",true,app::launch);
+        } else {
+            int left=game.remaining(), n=game.waveSize();
+            label(g,app.playback==null?"本波剩余":"回放中",1056,674,18,LIGHT);
+            right(g,left+" / "+n,1319,674,19,MINT);
+            box(g,1056,703,263,11,5,SKY,null);
+            if(n>0 && left>0) box(g,1056,703,263*left/n,11,5,MINT,null);
+            mid(g,"场上 "+game.enemies().size()+" 只     待出现 "+(n-game.spawned())+" 只",1188,744,16,MUTE);
+        }
+    }
+
+    private void shop(Graphics2D g) {
+        label(g,app.selected>=0?"选择要种下的植物":"防御植物",1054,122,21,LIGHT);
+        if(app.selected<0) right(g,"1 — 4",1320,122,16,MUTE);
+        for(TowerType t:TowerType.values()) {
+            int y=153+t.ordinal()*84;
+            boolean hot=live && ui.over(1053,y,270,76);
+            boolean available=game.coins()>=t.cost();
+            Color tint=ACCENT[t.ordinal()];
+            boolean lit=app.blueprint==t || hot;
+            box(g,1053,y,270,76,13,lit?c(0x304E61):DEEP,lit?tint:EDGE);
+            Art.tower(g,t,1,1092,y+37,66,app.time,false);
+            label(g,t.title(),1133,y+23,18,tint);
+            coin(g,1254,y+24,10);
+            right(g,""+t.cost(),1308,y+24,17,available?GOLD:ROSE);
+            left(g,t.description(),1133,y+53,15,MUTE);
+            if(live) ui.add(1053,y,270,76,() -> app.pickType(t));
+            if(hot) {
+                hint=t.title()+"    伤害 "+number(game.damage(t,1))+"    射程 "+number(game.range(t,1))+
+                        "    每 "+number(game.interval(t,1)/30.0)+" 秒攻击一次";
+            }
+        }
+    }
+
+    private void manage(Graphics2D g,Tower tower) {
+        TowerType t=tower.type();
+        int level=tower.level();
+        Art.tower(g,t,level,1097,154,85,app.time,false);
+        label(g,t.title(),1150,133,22,ACCENT[t.ordinal()]);
+        label(g,"等级 "+level+"     击退 "+tower.kills(),1150,173,16,MUTE);
+        ui.button(g,1282,108,40,37,"×",false,app::clearSelection);
+        int next=Math.min(3,level+1);
+        String[] names={"伤害","射程","攻击间隔"};
+        for(int i=0;i<3;i++) {
+            int y=228+32*i;
+            left(g,names[i],1059,y,17,MUTE);
+            right(g,stat(t,level,i)+(level<3?"   →   "+stat(t,next,i):""),1317,y,17,LIGHT);
+        }
+        ui.button(g,1054,323,268,48,"目标    "+tower.target().title()+"    ›",false,() -> {
+            int mode=(tower.target().ordinal()+1)%Target.values().length;
+            app.order(Op.TARGET,tower.slot(),mode);
+        });
+        int cost=t.upgrade(level);
+        boolean can=level<3 && game.coins()>=cost;
+        ui.button(g,1054,386,268,49,level==3?"已满级":"升级    "+cost+" 金币",true,
+                can?() -> app.order(Op.UPGRADE,tower.slot(),0):null);
+        ui.button(g,1054,450,268,36,"出售    +"+tower.refund()+" 金币",false,
+                () -> app.dialog=Dialog.SELL);
+    }
+
+    private String stat(TowerType t,int rank,int index) {
+        return switch(index) {
+            case 0 -> number(game.damage(t,rank));
+            case 1 -> number(game.range(t,rank));
+            default -> String.format(java.util.Locale.ROOT,"%.2f 秒",game.interval(t,rank)/30.0);
+        };
+    }
+
+    private void skill(Graphics2D g,Skill skill) {
+        boolean nova=skill==Skill.NOVA;
+        int x=nova?1053:1193;
+        int wait=game.cooldown(skill);
+        boolean hot=ui.over(x,554,130,74);
+        Color color=nova?GOLD:ICE;
+        box(g,x,554,130,74,12,nova && app.aiming?c(0x624936):DEEP,
+                hot || nova && app.aiming?color:EDGE);
+        if(nova) star(g,x+23,578,15,4,GOLD);
+        else snow(g,x+23,578,13,ICE);
+        mid(g,skill.title(),x+82,578,17,LIGHT);
+        mid(g,wait>0 ? (int)Math.ceil(wait/30.0)+" 秒" : (nova?"Q  指定范围":"E  全场冻结"),
+                x+65,609,14,wait>0?MUTE:color);
+        if(wait>0) {
+            box(g,x+7,623,116-116*wait/game.duration(skill),3,1,color,null);
+        }
+        if(hot) hint=skill.title()+"    "+skill.description()+"    冷却 "+number(game.duration(skill)/30.0)+" 秒";
+        if(live) ui.add(x,554,130,74,() -> app.useSkill(skill));
+    }
+
+    private void previewWave(Graphics2D g) {
+        int next=game.wave()+1;
+        int key=game.stage().id()*100+next;
+        if(forecastKey!=key) {
+            forecastKey=key;
+            forecast=new LinkedHashMap<>();
+            for(Spawn s:Waves.plan(game.stage(),next,game.difficulty())) {
+                forecast.merge(s.type(),1,Integer::sum);
+            }
+        }
+        int count=forecast.values().stream().mapToInt(Integer::intValue).sum();
+        boolean hot=ui.over(1050,641,274,49);
+        box(g,1053,641,270,49,12,DEEP,hot?GOLD:EDGE);
+        label(g,"侦察 "+count,1063,666,16,GOLD);
+        ui.add(1053,641,270,49,app::scout);
+        int x=1302-(forecast.size()-1)*32;
+        for(EnemyType t:forecast.keySet()) {
+            Art.enemy(g,t,x,666,36,app.time,true);
+            x+=32;
+        }
+        if(ui.over(1050,641,274,49)) {
+            hint="点击查看建塔建议    "+forecast.entrySet().stream()
+                    .map(e -> e.getKey().title()+" × "+e.getValue()).collect(Collectors.joining("     "));
+        }
+    }
+
+    private void choose(Graphics2D g) {
+        ui.shade(g,1114,458);
+        mid(g,"选择一件林间遗物",680,247,33,LIGHT);
+        mid(g,"已守住第 "+game.wave()+" 波，遗物效果持续到本局结束。",680,302,18,MUTE);
+        int index=0;
+        for(Relic item:game.offers()) {
+            int x=158+index*353;
+            boolean hot=ui.over(x,353,337,229);
+            box(g,x,353,337,229,20,hot?PANEL:DEEP,hot?GOLD:EDGE);
+            mid(g,""+(++index),x+31,383,17,MUTE);
+            relic(g,item,x+168,423,79);
+            mid(g,item.title(),x+168,500,23,GOLD);
+            mid(g,item.description(),x+168,543,17,LIGHT);
+            ui.add(x,353,337,229,() -> app.order(Op.CHOOSE,item.ordinal(),0));
+        }
+    }
+
+    private void finish(Graphics2D g) {
+        ui.shade(g,666,512);
+        boolean win=game.phase()==Phase.WON;
+        boolean replay=app.playback!=null;
+        mid(g,(replay?"回放结束    ":"")+(win?"灯火长明":"灯屋失守"),680,224,38,win?GOLD:ROSE);
+        stars(g,680,303,31,app.book.last().stars());
+        mid(g,game.stage().name()+"    "+game.difficulty().title()+"    第 "+game.wave()+" 波",680,371,21,LIGHT);
+        mid(g,"得分 "+game.score()+"      击退 "+game.kills()+"      生命 "+game.lives()+
+                "      用时 "+clock(game.tick()),680,423,20,MINT);
+        String note=app.earned.isEmpty() ? (win?"守夜成功，森林又迎来了一次日出。":"试试在弯道内侧布塔，用霜之息留住敌群。")
+                : "新勋章    "+app.earned.stream().map(Badge::title).collect(Collectors.joining("   "));
+        mid(g,note,680,483,17,MUTE);
+        ui.button(g,399,554,174,53,"主菜单",false,app::returnHome);
+        ui.button(g,593,554,174,53,"观看回放",false,app::replay);
+        ui.button(g,787,554,174,53,win || replay ? "选择林地":"再试一次",true,
+                win || replay ? () -> app.go(Screen.MAPS) : () -> app.start(game.stage().id()));
+    }
+}
