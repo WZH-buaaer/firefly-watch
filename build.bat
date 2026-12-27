@@ -5,7 +5,7 @@ if not exist "build" mkdir "build"
 set "out=build\app-%RANDOM%-%RANDOM%"
 mkdir "%out%" || goto fail
 javac -encoding UTF-8 --release 17 -Xlint:all -d "%out%" -sourcepath src src\firefly\Main.java || goto fail
-jar --create --file Firewatch.jar --main-class firefly.Main -C "%out%" . || goto fail
+jar --create --file Firewatch.jar --main-class firefly.Main -C "%out%" . -C resources . || goto fail
 echo Built Firewatch.jar
 popd
 exit /b 0

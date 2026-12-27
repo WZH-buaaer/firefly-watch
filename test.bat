@@ -5,7 +5,7 @@ call build.bat || goto fail
 set "out=build\tests-%RANDOM%-%RANDOM%"
 mkdir "%out%" || goto fail
 javac --release 17 -encoding UTF-8 -Xlint:all -cp Firewatch.jar -d "%out%" test\firefly\engine\*.java test\firefly\play\*.java test\firefly\ui\*.java || goto fail
-for %%T in (engine.MechanicsTest play.BoundaryTest play.PlaythroughTest play.ReplayProbe ui.InterfaceTest) do (
+for %%T in (engine.MechanicsTest play.BoundaryTest play.PlaythroughTest play.ReplayProbe ui.MusicTest ui.InterfaceTest) do (
   java -Djava.awt.headless=true -cp "Firewatch.jar;%out%" firefly.%%T
   if errorlevel 1 goto fail
 )

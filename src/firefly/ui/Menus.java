@@ -34,6 +34,7 @@ final class Menus {
 
     private void home(Graphics2D g) {
         Landscape.wordmark(g);
+        ui.button(g,1064,32,126,44,app.musicLabel(),false,app::toggleMusic);
         ui.speaker(g,1202,32,app.book.sound(),app::toggleSound);
         ui.button(g,1264,32,56,44,"?",false,() -> app.dialog = Dialog.HELP);
         boolean saved = app.book.current() != null;
@@ -58,7 +59,7 @@ final class Menus {
         Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
         Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"林间塔防     1.0.1",1318,779,16,MUTE);
+        right(g,"林间塔防     1.1",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -244,6 +245,8 @@ final class Menus {
     private void pause(Graphics2D g) {
         boolean replay=app.playback!=null;
         ui.shade(g,494,482);
+        ui.button(g,507,610,165,33,app.musicLabel(),false,app::toggleMusic);
+        ui.button(g,687,610,165,33,app.book.sound()?"音效 开":"音效 关",false,app::toggleSound);
         mid(g,replay?"回放已暂停":"守夜暂停",680,229,33,LIGHT);
         mid(g,app.game.stage().name()+"     "+app.game.difficulty().title()+"     "+clock(app.game.tick()),
                 680,282,18,MUTE);

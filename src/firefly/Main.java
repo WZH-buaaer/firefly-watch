@@ -38,6 +38,9 @@ public final class Main {
             @Override public void windowIconified(WindowEvent e) {
                 game.onMinimized();
             }
+            @Override public void windowDeiconified(WindowEvent e) {
+                game.onRestored();
+            }
         };
         window.addWindowListener(events);
         window.setVisible(true);

@@ -5,6 +5,7 @@ import firefly.data.*;
 import firefly.engine.*;
 import firefly.play.*;
 import firefly.sound.Chimes;
+import firefly.sound.ForestMusic;
 import firefly.sound.Chimes.Cue;
 import firefly.store.*;
 import javax.swing.*;
@@ -33,6 +34,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     final Logbook book;
     final Effects effects = new Effects();
     private final Chimes audio = new Chimes();
+    private final ForestMusic score = new ForestMusic();
+    boolean musicEnabled = true;
     private final Archive archive;
     private final BufferedImage[] fields = new BufferedImage[3];
     private final Menus menus = new Menus(this);
@@ -96,6 +99,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     public void begin() {
         previous = System.nanoTime();
+        if (!GraphicsEnvironment.isHeadless()) score.setEnabled(musicEnabled);
         clock.start();
         requestFocusInWindow();
     }
@@ -207,6 +211,16 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         writeBook();
     }
 
+    void toggleMusic() {
+        musicEnabled = !musicEnabled;
+        if (!GraphicsEnvironment.isHeadless()) score.setEnabled(musicEnabled);
+        notice(musicEnabled ? "已打开背景音乐" : "已关闭背景音乐");
+    }
+
+    String musicLabel() {
+        return score.unavailable() ? "音轨不可用" : musicEnabled ? "音乐 开" : "音乐 关";
+    }
+
     private boolean writeBook() {
         try {
             archive.save(book);
@@ -237,11 +251,16 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     /** 普通焦点变化不等同于暂停。只有最小化正在运行的战斗才自动暂停。 */
     public void onMinimized() {
+        score.minimized(true);
         if (screen == Screen.PLAY && game.phase() == Phase.ACTIVE && dialog == Dialog.NONE) {
             dialog = Dialog.PAUSE;
             controls.reset();
             checkpoint();
         }
+    }
+
+    public void onRestored() {
+        score.minimized(false);
     }
 
     void cycleSpeed() {
@@ -457,5 +476,6 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         clock.stop();
         checkpoint();
         audio.close();
+        score.close();
     }
 }
