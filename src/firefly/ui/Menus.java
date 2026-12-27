@@ -58,7 +58,7 @@ final class Menus {
         Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
         Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"林间塔防     1.0",1318,779,16,MUTE);
+        right(g,"林间塔防     1.0.1",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {

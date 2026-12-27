@@ -235,8 +235,9 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         go(Screen.HOME);
     }
 
-    public void onLostFocus() {
-        if (screen == Screen.PLAY && !ended() && dialog == Dialog.NONE) {
+    /** 普通焦点变化不等同于暂停。只有最小化正在运行的战斗才自动暂停。 */
+    public void onMinimized() {
+        if (screen == Screen.PLAY && game.phase() == Phase.ACTIVE && dialog == Dialog.NONE) {
             dialog = Dialog.PAUSE;
             controls.reset();
             checkpoint();
@@ -377,7 +378,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void launch() {
-        if (game.phase() == Phase.READY) {
+        if (screen == Screen.PLAY && dialog == Dialog.NONE && playback == null
+                && game.phase() == Phase.READY) {
             clearSelection();
             order(Op.START,0,0);
         }

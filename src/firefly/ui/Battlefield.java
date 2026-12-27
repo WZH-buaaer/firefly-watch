@@ -196,7 +196,7 @@ final class Battlefield {
         for(Skill s:Skill.values()) skill(g,s);
         if(game.phase()==Phase.READY) {
             previewWave(g);
-            ui.button(g,1053,701,270,58,"迎战第 "+(game.wave()+1)+" 波",true,app::launch);
+            ui.button(g,1053,701,270,58,game.wave()==0?"开始第 1 波":"下一波  "+(game.wave()+1)+" / "+game.stage().waves(),true,app::launch);
         } else {
             int left=game.remaining(), n=game.waveSize();
             label(g,app.playback==null?"本波剩余":"回放中",1056,674,18,LIGHT);

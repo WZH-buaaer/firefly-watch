@@ -85,7 +85,11 @@ public final class InterfaceTest {
             click(1140,185);
             click(322,368);
             check(ui.game.towers().size()==2,"两种建造顺序");
+            ui.onMinimized();
+            check(ui.dialog==ForestPanel.Dialog.NONE,"备战不自动弹出暂停");
             click(1174,730);
+            check(ui.dialog==ForestPanel.Dialog.NONE && ui.game.wave()==1 &&
+                    ui.game.phase()==Phase.ACTIVE,"点击首波直接开战");
             for(int i=0;i<21;i++) ui.advance(.1);
             check(ui.game.tick()==63,"推进逻辑帧");
             ui.handleKey(KeyEvent.VK_E);
@@ -104,7 +108,12 @@ public final class InterfaceTest {
             check(ui.game.cooldown(Skill.NOVA)>0,"瞄准施法");
             for(int i=0;i<800 && ui.game.phase()==Phase.ACTIVE;i++) ui.advance(.1);
             check(ui.game.phase()==Phase.READY,"第一波结束");
-            ui.handleKey(KeyEvent.VK_SPACE);
+            click(1174,730);
+            check(ui.game.phase()==Phase.ACTIVE && ui.game.wave()==2 &&
+                    ui.dialog==ForestPanel.Dialog.NONE,"点击下一波直接迎敌");
+            int oldTick=ui.game.tick();
+            ui.advance(.1);
+            check(ui.game.tick()>oldTick,"点击下一波后正常推进");
             for(int i=0;i<800 && ui.game.phase()==Phase.ACTIVE;i++) ui.advance(.1);
             check(ui.game.phase()==Phase.CHOICE,"触发三选一");
             render("choice");

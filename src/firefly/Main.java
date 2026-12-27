@@ -35,12 +35,11 @@ public final class Main {
                 game.close();
                 window.dispose();
             }
-            @Override public void windowLostFocus(WindowEvent e) {
-                game.onLostFocus();
+            @Override public void windowIconified(WindowEvent e) {
+                game.onMinimized();
             }
         };
         window.addWindowListener(events);
-        window.addWindowFocusListener(events);
         window.setVisible(true);
         game.begin();
     }
