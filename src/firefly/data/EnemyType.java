@@ -3,11 +3,14 @@ package firefly.data;
 /** 基础属性。血量由波次和难度修正，速度以每秒逻辑像素计，护甲按次抵伤。 */
 public enum EnemyType {
     SLIME("紫果冻", "成群结队，适合用范围攻击清理", 42, 65, 0, 7, 1),
-    BAT("疾风蝠", "速度极快，小心它溜过防线", 32, 108, 0, 8, 1),
+    BAT("疾风蝠", "飞行迅速，越过地面拦截", 32, 108, 0, 8, 1),
     SHELL("甲壳虫", "护甲抵消八点塔伤，怕重击", 84, 51, 8, 12, 2),
-    MOTH("月光蛾", "护盾抵挡首次伤害", 49, 76, 0, 9, 1),
+    MOTH("月光蛾", "飞行，护盾抵挡首次伤害", 49, 76, 0, 9, 1),
     SHAMAN("菌灵医师", "定期治愈周围的普通怪物", 74, 58, 0, 15, 2),
-    BOSS("暮影兽王", "控制时间缩短，突破会重创灯屋", 720, 47, 4, 60, 8);
+    BOSS("暮影兽王", "受伤召唤影灵，无法拦截", 720, 47, 4, 60, 8),
+    DRUM("战鼓兽", "周围友军移速提高25%", 91, 66, 2, 16, 2),
+    HEX("咒藤巫", "附近塔攻击间隔增加50%", 87, 56, 0, 16, 2),
+    WISP("影灵", "兽王召唤，击退无金币", 27, 96, 0, 0, 1);
 
     private final String title;
     private final String description;
@@ -50,6 +53,29 @@ public enum EnemyType {
 
     public int reward() {
         return reward;
+    }
+
+    public boolean flying() {
+        return this == BAT || this == MOTH;
+    }
+
+    public boolean blockable() {
+        return !flying() && this != BOSS;
+    }
+
+    /** 抗性在计算完平减护甲后生效。数值与图鉴共用。 */
+    public int resistPercent(boolean magic) {
+        if (magic && this == MOTH) return 45;
+        if (!magic && this == HEX) return 35;
+        return 0;
+    }
+
+    public String resistance() {
+        int magic = resistPercent(true);
+        int physical = resistPercent(false);
+        if (magic > 0) return "魔抗 " + magic + "%";
+        if (physical > 0) return "物抗 " + physical + "%";
+        return "";
     }
 
     /** 漏过一只怪物会扣除的灯屋生命。 */

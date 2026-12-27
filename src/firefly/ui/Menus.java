@@ -6,7 +6,7 @@ import firefly.engine.Phase;
 import firefly.play.Order.Op;
 import firefly.store.*;
 import java.awt.*;
-import java.awt.geom.RoundRectangle2D;
+import firefly.engine.Tower;
 import firefly.ui.ForestPanel.Screen;
 import firefly.ui.ForestPanel.Dialog;
 import static firefly.ui.Ink.*;
@@ -15,10 +15,12 @@ import static firefly.ui.Ink.*;
 final class Menus {
     private final ForestPanel app;
     private final Controls ui;
+    private final AtlasPages atlas;
 
     Menus(ForestPanel app) {
         this.app = app;
         ui = app.controls;
+        atlas = new AtlasPages(app);
     }
 
     void draw(Graphics2D g) {
@@ -59,7 +61,7 @@ final class Menus {
         Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
         Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"林间塔防     1.1",1318,779,16,MUTE);
+        right(g,"林间塔防     2.0",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -72,34 +74,7 @@ final class Menus {
 
     private void maps(Graphics2D g) {
         heading(g,"选择林地",() -> app.go(Screen.HOME));
-        for(Difficulty mode : Difficulty.values()) {
-            ui.button(g,546+mode.ordinal()*142,134,126,46,mode.title(),mode==app.difficulty,
-                    () -> app.difficulty = mode);
-        }
-        for(int i=0;i<3;i++) {
-            int x=60+i*420, y=221;
-            Stage s=Atlas.stage(i+1);
-            boolean hot=ui.over(x,y,400,492);
-            Logbook.Best best=app.book.best(s.id(),app.difficulty);
-            box(g,x,y,400,492,23,grad(y,492,PANEL,DEEP),hot?GOLD:EDGE);
-            Graphics2D a=(Graphics2D)g.create();
-            a.clip(new RoundRectangle2D.Double(x+12,y+12,376,260,26,26));
-            a.drawImage(app.mapImage(s.id()),x+12,y+12,376,260,null);
-            a.dispose();
-            box(g,x+25,y+25,49,36,11,alpha(SKY,217),EDGE);
-            mid(g,"0"+s.id(),x+50,y+43,18,LIGHT);
-            label(g,s.name(),x+23,y+309,29,LIGHT);
-            stars(g,x+321,y+310,17,best.stars());
-            left(g,s.description(),x+23,y+355,16,MUTE);
-            label(g,s.waves()+" 波",x+23,y+397,18,MINT);
-            coin(g,x+113,y+397,11);
-            label(g,""+s.coins(),x+131,y+397,18,GOLD);
-            right(g,"最高分  "+best.score(),x+375,y+397,17,MUTE);
-            ui.button(g,x+20,y+426,360,46,"进入林地",hot,() -> app.requestMap(s.id()));
-            ui.add(x,y,400,492,() -> app.requestMap(s.id()));
-        }
-        mid(g,app.difficulty==Difficulty.NORMAL?"初次守夜建议选择荧草小径，先在两个弯道内侧布置豆荚射手。":
-                "困难模式下，敌人生命提高 25%，移速提高 12%，得分为普通模式的 1.5 倍。",680,764,18,LIGHT);
+        atlas.maps(g);
     }
 
     private void log(Graphics2D g) {
@@ -122,6 +97,9 @@ final class Menus {
             star(g,x+58,y+54,23,5,lit?GOLD:EDGE);
             label(g,badge.title(),x+111,y+37,22,lit?GOLD:LIGHT);
             left(g,badge.hint(),x+111,y+73,17,MUTE);
+            if (!badge.unlock().isEmpty()) {
+                right(g,badge.unlock(),x+381,y+36,15,lit?MINT:MUTE);
+            }
         }
         label(g,"最近一局",63,627,25,LIGHT);
         box(g,60,663,1240,100,20,PANEL,EDGE);
@@ -141,26 +119,7 @@ final class Menus {
 
     private void guide(Graphics2D g) {
         heading(g,"森林图鉴",app::leaveGuide);
-        label(g,"植物伙伴",62,142,24,MINT);
-        for(TowerType t : TowerType.values()) {
-            int x=60+315*t.ordinal();
-            box(g,x,175,295,212,16,PANEL,EDGE);
-            Art.tower(g,t,2,x+63,238,91,app.time,false);
-            label(g,t.title(),x+128,218,23,ACCENT[t.ordinal()]);
-            coin(g,x+141,258,12);
-            label(g,""+t.cost(),x+162,258,21,GOLD);
-            mid(g,t.description(),x+147,313,17,LIGHT);
-            mid(g,"初始伤害 "+number(t.damage(1))+"      射程 "+number(t.range(1)),x+147,354,16,MUTE);
-        }
-        label(g,"林间访客",62,431,24,GOLD);
-        for(EnemyType t : EnemyType.values()) {
-            int i=t.ordinal(), x=60+i%3*420, y=467+i/3*147;
-            box(g,x,y,400,131,16,PANEL,EDGE);
-            Art.enemy(g,t,x+56,y+66,83,app.time,true);
-            label(g,t.title(),x+109,y+32,21,LIGHT);
-            left(g,t.description(),x+109,y+68,16,MUTE);
-            left(g,"基础生命 "+number(t.hp())+"     突破扣除 "+t.leak()+" 点",x+109,y+101,15,GOLD);
-        }
+        atlas.guide(g);
     }
 
     void dialog(Graphics2D g) {
@@ -168,6 +127,7 @@ final class Menus {
             case HELP -> help(g);
             case PAUSE -> pause(g);
             case SCOUT -> scout(g);
+            case SPECIALIZE -> specialize(g);
             case REPLACE -> confirm(g,"开始新的守夜？","新游戏将覆盖未完成的战局，历史战绩会保留。",
                     "开始新游戏",app::confirmMap);
             case RESTART -> confirm(g,"重新挑战？","本关将从第一波开始，之前的布置会清空。",
@@ -180,6 +140,34 @@ final class Menus {
                     });
             case NONE -> { }
         }
+    }
+
+    private void specialize(Graphics2D g) {
+        ui.shade(g,948,562);
+        Tower t=app.game.tower(app.selected);
+        mid(g,"选择进阶路线",680,185,32,LIGHT);
+        int price=t.type().upgrade(2);
+        mid(g,t.type().title()+"    三级    花费 "+price+" 金币    当前 "+app.game.coins()+" 金币",680,233,19,MUTE);
+        int i=0;
+        for (Branch branch:Branch.values()) {
+            if(branch.type()!=t.type()) continue;
+            int x=246+448*i++;
+            boolean open=app.game.loadout().allows(branch);
+            boolean enough=app.game.coins()>=price;
+            boolean hot=ui.over(x,266,420,325);
+            Color accent=open?ACCENT[t.type().ordinal()]:MUTE;
+            box(g,x,266,420,325,20,open && hot?PANEL:DEEP,open && hot?GOLD:EDGE);
+            mid(g,""+i,x+32,300,18,accent);
+            glow(g,x+210,355,96,alpha(accent,47));
+            Art.tower(g,t.type(),3,x+210,351,130,app.time,false,branch);
+            mid(g,branch.title(),x+210,448,25,accent);
+            mid(g,branch.description(),x+210,488,18,LIGHT);
+            String action=!open?"解锁条件    "+Loadout.requirement(branch):
+                    !enough?"还差 "+(price-app.game.coins())+" 金币":"选择"+branch.title();
+            ui.button(g,x+29,521,362,47,action,true,open && enough ? () -> app.promote(branch) : null);
+            ui.add(x,266,420,325,() -> app.promote(branch));
+        }
+        ui.button(g,539,615,282,44,"返回战场",false,() -> app.dialog=Dialog.NONE);
     }
 
     private void confirm(Graphics2D g,String title,String body,String ok,Runnable action) {
@@ -199,25 +187,31 @@ final class Menus {
         for(var tower:app.game.towers()) {
             var p=app.game.stage().slots().get(tower.slot());
             Art.tower(g,tower.type(),tower.level(),x+(int)(p.x()*.45),
-                    254+(int)(p.y()*.45),38,app.time,tower.flip());
+                    254+(int)(p.y()*.45),38,app.time,tower.flip(),tower.branch());
         }
         var plan=app.scout.proposal().orElse(null);
         if(plan!=null) {
             var p=app.game.stage().slots().get(plan.slot());
             int cx=x+(int)(p.x()*.45),cy=254+(int)(p.y()*.45);
             int r=(int)(app.game.range(plan.type(),1)*.45);
+            Shape previousClip=g.getClip();
+            g.clipRect(x,254,450,311);
             disk(g,cx,cy,r,alpha(GOLD,52));
             g.setColor(GOLD);
             g.setStroke(new BasicStroke(2));
             g.drawOval(cx-r,cy-r,2*r,2*r);
             disk(g,cx,cy,21,GOLD);
             Art.tower(g,plan.type(),1,cx,cy,43,app.time,false);
+            g.setClip(previousClip);
         }
         int i=0;
         for(var entry:app.scout.population().entrySet()) {
-            int u=725+(i%3)*143, v=278+i/3*56;
+            int u=725+(i%4)*110, v=278+i/4*56;
             Art.enemy(g,entry.getKey(),u,v,46,app.time,true);
-            label(g,"× "+entry.getValue(),u+36,v,20,LIGHT);
+            label(g,"× "+entry.getValue(),u+30,v,19,LIGHT);
+            if (ui.over(u-24,v-23,96,48)) {
+                mid(g,entry.getKey().title()+"    "+entry.getKey().description(),927,234,16,GOLD);
+            }
             i++;
         }
         for(int j=0;j<app.scout.lanes().size();j++) {
@@ -228,7 +222,7 @@ final class Menus {
         }
         if(plan!=null) {
             label(g,"推荐在金圈处建造"+plan.type().title(),705,476,21,GOLD);
-            left(g,"射程覆盖约 "+Math.round(plan.reach())+" 像素路程，花费 "+plan.type().cost()+" 金币。",705,516,17,LIGHT);
+            left(g,"可覆盖约 "+Math.round(plan.reach())+" 像素路程，花费 "+plan.type().cost()+" 金币。",705,516,17,LIGHT);
             left(g,"按各路敌人和已有火力估算，共线路段分路计入。",705,550,16,MUTE);
             ui.button(g,704,596,353,49,"按建议建造",true,() -> {
                 app.dialog=Dialog.NONE;
@@ -262,13 +256,13 @@ final class Menus {
         mid(g,"守夜指南",680,137,34,LIGHT);
         String[][] lines = {
                 {"守护灯屋","怪物沿小路从左向右前进，守过全部波次且灯屋生命大于零即获胜。"},
-                {"建造","点地图上的加号，再选右侧植物。也可以先按 1 至 4，再点空位。"},
+                {"建造","先点空位再选塔，或按 1 至 5 后选空位。每张地图的可用塔不同。"},
                 {"迎敌","按 Tab 侦察下一波，空格迎敌，F 切换倍速。战斗中仍可布塔。"},
-                {"升级","点选已建的塔可升级、调整攻击目标或出售。按 U 快速升级。"},
+                {"升级","按 U 升级。二级后可选两种进阶方向，部分路线需完成成就。"},
                 {"施法","按 Q 再点地图召唤流星雨，按 E 冻结全场。右键取消瞄准。"},
-                {"遗物","每守住两波，可从三件遗物中任选一件。最后一波直接结算。"},
+                {"兵营","选中兵营后按 R 再点道路调兵，按 C 冲锋并治疗存活的守卫。"},
                 {"存档","按 P 暂停后可保存并返回。只保留一份进度和最近一局录像。"},
-                {"星级","通关得一星。剩余生命至少 6 点得两星，达到 12 点得三星。"}
+                {"星级","通关得一星。生命剩余至少 6 点得两星，达到 12 点得三星。"}
         };
         for(int i=0;i<lines.length;i++) {
             int y=212+55*i;

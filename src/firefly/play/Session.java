@@ -1,6 +1,7 @@
 package firefly.play;
 
 import firefly.data.Difficulty;
+import firefly.data.Loadout;
 import firefly.data.Stage;
 import firefly.engine.Game;
 import java.util.ArrayList;
@@ -12,7 +13,11 @@ public final class Session {
     private final List<Order> history = new ArrayList<>();
 
     public Session(Stage stage, Difficulty difficulty, long seed) {
-        this.game = new Game(stage, difficulty, seed);
+        this(stage, difficulty, seed, 0);
+    }
+
+    public Session(Stage stage, Difficulty difficulty, long seed, int mask) {
+        this.game = new Game(stage, difficulty, seed, new Loadout(stage.id(), mask));
     }
 
     public Session(Recording saved) {
@@ -28,6 +33,12 @@ public final class Session {
     }
 
     public boolean submit(Order.Op op, int p, int q) {
+        // 反复更改目标和集结点不消耗金币。即使达到录像容量，也要为开波和选遗物留位。
+        int available = Recording.MAX_ORDERS-history.size();
+        int protectedSlots = (game.stage().waves()-game.wave())*2;
+        if (available <= 0 || (available <= protectedSlots && op != Order.Op.START && op != Order.Op.CHOOSE)) {
+            return false;
+        }
         Order order = new Order(game.tick(), op, p, q);
         if (!order.execute(game)) {
             return false;
@@ -39,6 +50,6 @@ public final class Session {
     public Recording snapshot() {
         return new Recording(game.stage().id(), game.difficulty(), game.seed(),
                 game.tick(), game.phase(), game.wave(), game.lives(),
-                game.coins(), game.kills(), game.score(), history);
+                game.coins(), game.kills(), game.score(), history, game.loadout().mask());
     }
 }

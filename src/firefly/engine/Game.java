@@ -1,6 +1,8 @@
 package firefly.engine;
 
+import firefly.data.Branch;
 import firefly.data.Difficulty;
+import firefly.data.Loadout;
 import firefly.data.Point;
 import firefly.data.Relic;
 import firefly.data.Spawn;
@@ -30,6 +32,8 @@ public final class Game {
     private final Stage stage;
     private final Difficulty difficulty;
     private final long seed;
+    private final Loadout loadout;
+    private final Barracks barracks = new Barracks(this);
     private final Combat combat;
     private final Random relicRandom;
     private final ArrayDeque<Fx> effects = new ArrayDeque<>();
@@ -48,6 +52,7 @@ public final class Game {
     private int wave;
     private int waveTick;
     private int spawned;
+    private int summoned;
     private int maxLives;
     private int lives;
     private int coins;
@@ -55,6 +60,14 @@ public final class Game {
     private int baseScore;
 
     public Game(Stage stage, Difficulty difficulty, long seed) {
+        this(stage,difficulty,seed,new Loadout(stage.id(),0));
+    }
+
+    public Game(Stage stage, Difficulty difficulty, long seed, Loadout loadout) {
+        this.loadout = Objects.requireNonNull(loadout);
+        if (loadout.map() != stage.id()) {
+            throw new IllegalArgumentException("装备方案不属于当前地图");
+        }
         this.stage = Objects.requireNonNull(stage);
         this.difficulty = Objects.requireNonNull(difficulty);
         this.seed = seed;
@@ -68,6 +81,10 @@ public final class Game {
 
     public Stage stage() {
         return stage;
+    }
+
+    public Loadout loadout() {
+        return loadout;
     }
 
     public Difficulty difficulty() {
@@ -117,11 +134,20 @@ public final class Game {
     }
 
     public int spawned() {
-        return spawned;
+        return spawned + summoned;
     }
 
     public int waveSize() {
-        return plan.size();
+        return plan.size() + summoned;
+    }
+
+    public int summoned() {
+        return summoned;
+    }
+
+    /** 召唤物直接加入场上队列，不能改变时间表的读取游标 spawned。 */
+    void onSummon(int count) {
+        summoned += count;
     }
 
     public int cooldown(Skill skill) {
@@ -161,6 +187,14 @@ public final class Game {
         return combat.shots();
     }
 
+    public List<Guard> guards() {
+        return barracks.guards();
+    }
+
+    void advanceGuards(Combat current) {
+        barracks.advance(current);
+    }
+
     /** 预览与实战使用同一套计算方法，面板展示基础伤害，不计随机暴击。 */
     public double range(TowerType type, int level) {
         return type.range(level) * (owns(Relic.LENS) ? 1.18 : 1.0);
@@ -185,14 +219,18 @@ public final class Game {
 
     /** 交易先校验全部条件，拒绝无效请求时不扣款，也不产生动画事件。 */
     public boolean build(int slot, TowerType type) {
-        if (!canManageTowers() || type == null || coins < type.cost()) {
+        if (!canManageTowers() || !loadout.allows(type) || coins < type.cost()) {
             return false;
         }
         if (slot < 0 || slot >= stage.slots().size() || tower(slot) != null) {
             return false;
         }
         Point center = stage.slots().get(slot);
-        towers.add(new Tower(slot, type, center));
+        Tower tower = new Tower(slot,type,center);
+        if (type == TowerType.CAMP && !barracks.recruit(tower)) {
+            return false;
+        }
+        towers.add(tower);
         coins -= type.cost();
         emit(Fx.area(Kind.BUILD, center.x(), center.y(), 38));
         return true;
@@ -200,7 +238,7 @@ public final class Game {
 
     public boolean upgrade(int slot) {
         Tower tower = tower(slot);
-        if (!canManageTowers() || tower == null || tower.level() >= Tower.MAX_LEVEL) {
+        if (!canManageTowers() || tower == null || tower.level() != 1) {
             return false;
         }
         int cost = tower.type().upgrade(tower.level());
@@ -209,8 +247,58 @@ public final class Game {
         }
         coins -= cost;
         tower.upgrade();
+        if (tower.type() == TowerType.CAMP) barracks.promote(tower);
         emit(Fx.area(Kind.BUILD, tower.center().x(), tower.center().y(), 46));
         return true;
+    }
+
+    /** 进阶是独立于普通升级的一次交易。所有限制在扣款前由引擎再次校验。 */
+    public boolean specialize(int slot, Branch branch) {
+        Tower tower = tower(slot);
+        if (!canManageTowers() || tower == null || tower.level() != 2 ||
+                !loadout.allows(branch) || tower.type() != branch.type()) return false;
+        int cost = tower.type().upgrade(2);
+        if (coins < cost) return false;
+        coins -= cost;
+        tower.specialize(branch);
+        if (tower.type() == TowerType.CAMP) barracks.promote(tower);
+        emit(Fx.area(Kind.BUILD,tower.center().x(),tower.center().y(),59));
+        return true;
+    }
+
+    public Point rallyPoint(int slot, int x, int y) {
+        Tower tower = tower(slot);
+        if (!canManageTowers() || tower == null || tower.type() != TowerType.CAMP ||
+                x < 0 || x >= 1000 || y < 0 || y >= 690) return null;
+        return barracks.nearest(tower,new Point(x,y));
+    }
+
+    /** 战前侦察与实际建造复用同一套集结点算法。 */
+    public Point defaultRally(int slot) {
+        if (!loadout.allows(TowerType.CAMP) || slot < 0 ||
+                slot >= stage.slots().size() || tower(slot) != null) return null;
+        Tower preview = new Tower(slot,TowerType.CAMP,stage.slots().get(slot));
+        return barracks.nearest(preview,null);
+    }
+
+    public static int guardRange(Branch branch) {
+        return branch == Branch.HUNTER ? 118 : 77;
+    }
+
+    public boolean rally(int slot, int x, int y) {
+        Point next = rallyPoint(slot,x,y);
+        if (next == null) return false;
+        Tower camp = tower(slot);
+        if (camp.rally().equals(next)) return false;
+        barracks.rally(camp,next);
+        emit(Fx.area(Kind.BUILD,next.x(),next.y(),32));
+        return true;
+    }
+
+    public boolean command(int slot) {
+        Tower camp = tower(slot);
+        return phase == Phase.ACTIVE && camp != null && camp.type() == TowerType.CAMP
+                && barracks.command(camp);
     }
 
     public boolean sell(int slot) {
@@ -219,6 +307,7 @@ public final class Game {
             return false;
         }
         towers.remove(tower);
+        if (tower.type() == TowerType.CAMP) barracks.disband(tower);
         coins += tower.refund();
         emit(Fx.change(Kind.REWARD, tower.center().x(), tower.center().y(), tower.refund()));
         return true;
@@ -257,6 +346,7 @@ public final class Game {
         wave++;
         waveTick = 0;
         spawned = 0;
+        summoned = 0;
         phase = Phase.ACTIVE;
         return true;
     }
@@ -287,10 +377,10 @@ public final class Game {
     void onKill(Enemy enemy) {
         kills++;
         int base = enemy.type().reward();
-        int amount = base + (owns(Relic.COIN) ? COIN_BONUS : 0);
+        int amount = base == 0 ? 0 : base + (owns(Relic.COIN) ? COIN_BONUS : 0);
         coins += amount;
         baseScore += base * 10;
-        emit(Fx.change(Kind.KILL, enemy.x(), enemy.y(), amount));
+        if (amount > 0) emit(Fx.change(Kind.KILL, enemy.x(), enemy.y(), amount));
     }
 
     void onLeak(Enemy enemy) {
@@ -312,6 +402,7 @@ public final class Game {
         }
 
         combat.clearShots();
+        barracks.regroup();
         for (Tower tower : towers) {
             tower.reload();
         }

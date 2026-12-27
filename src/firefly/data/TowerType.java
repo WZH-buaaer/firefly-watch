@@ -26,7 +26,13 @@ public enum TowerType {
     SPARK("雷光菇", "闪电能跳向邻近的敌人",
             new Rank(135, 171, 14, 25, 3),
             new Rank(145, 184, 24, 22, 4),
-            new Rank(250, 200, 38, 19, 5));
+            new Rank(250, 200, 38, 19, 5)),
+
+    // 兵营的射程表示可部署距离。伤害和间隔按每名士兵计算，power 是单兵生命值。
+    CAMP("巡林兵营", "派兵拦路，可调整集结点",
+            new Rank(100, 188, 11, 30, 68),
+            new Rank(105, 204, 18, 26, 90),
+            new Rank(185, 220, 26, 22, 124));
 
     private record Rank(int price, double range, double damage, int attackTicks, double power) {
     }
@@ -51,6 +57,11 @@ public enum TowerType {
 
     public int cost() {
         return rank(1).price();
+    }
+
+    /** 普通攻击分为物理与魔法两种。特殊分支可绕过部分防御。 */
+    public boolean magic() {
+        return this == FROST || this == SPARK;
     }
 
     /** 传入升级前的等级。满级时没有下一笔花费。 */

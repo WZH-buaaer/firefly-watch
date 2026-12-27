@@ -1,5 +1,6 @@
 package firefly.engine;
 
+import firefly.data.Branch;
 import firefly.data.TowerType;
 
 /**
@@ -10,6 +11,8 @@ public final class Shot {
     private final Tower owner;
     private final Enemy target;
     private final int level;
+    private final Branch branch;
+    private final boolean freezing;
     private final double damage;
     private final double speed;
     private double x;
@@ -19,6 +22,8 @@ public final class Shot {
         this.owner = owner;
         this.target = target;
         this.level = owner.level();
+        this.branch = owner.branch();
+        this.freezing = owner.freezingShot();
         this.damage = damage;
         this.x = owner.center().x();
         this.y = owner.center().y();
@@ -26,12 +31,20 @@ public final class Shot {
             case BUD -> 670;
             case FROST -> 600;
             case MORTAR -> 430;
-            case SPARK -> throw new IllegalArgumentException("雷光菇直接结算，没有飞行时间");
+            case SPARK, CAMP -> throw new IllegalArgumentException("雷击和士兵攻击直接结算");
         } / (double) Game.TICKS_PER_SECOND;
     }
 
     public TowerType type() {
         return owner.type();
+    }
+
+    public Branch branch() {
+        return branch;
+    }
+
+    boolean freezing() {
+        return freezing;
     }
 
     public double x() {

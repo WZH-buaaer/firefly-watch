@@ -1,6 +1,7 @@
 package firefly.play;
 
 import firefly.data.Atlas;
+import firefly.data.Loadout;
 import firefly.engine.Game;
 import firefly.engine.Phase;
 
@@ -12,7 +13,9 @@ public final class Playback {
 
     public Playback(Recording source) {
         this.source = source;
-        game = new Game(Atlas.stage(source.map()), source.difficulty(), source.seed());
+        // 只使用当时已获得的权限，回看录像不会受本次结算后点亮的勋章影响。
+        Loadout loadout = new Loadout(source.map(), source.unlockMask());
+        game = new Game(Atlas.stage(source.map()), source.difficulty(), source.seed(), loadout);
         applyPending();
     }
 

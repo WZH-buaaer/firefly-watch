@@ -13,7 +13,7 @@ final class Ink {
     static final Color EDGE = c(0x38546A), LIGHT = c(0xFFF5D7), MUTE = c(0xACCAD0);
     static final Color GOLD = c(0xFFCD61), MINT = c(0x86F1C0), ROSE = c(0xFF938D);
     static final Color INK = c(0x432929), ICE = c(0x87E5FF);
-    static final Color[] ACCENT = {MINT, ICE, c(0xFFAD67), c(0xD5B2FF)};
+    static final Color[] ACCENT = {MINT, ICE, c(0xFFAD67), c(0xD5B2FF), GOLD};
     private static final String FONT = supports("Microsoft YaHei") ? "Microsoft YaHei" : "Dialog";
     static final String TITLE_FONT = supports("STXinwei") ? "STXinwei" : FONT;
 

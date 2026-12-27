@@ -21,6 +21,9 @@ final class Intruders {
             case MOTH -> moth(p, wing);
             case SHAMAN -> shaman(p);
             case BOSS -> boss(p);
+            case DRUM -> drummer(p, wing);
+            case HEX -> hex(p);
+            case WISP -> wisp(p, wing);
         }
     }
 
@@ -165,5 +168,87 @@ final class Intruders {
         p.fill(poly(-5, 12, 0, 18, 3, 12, 6, 18, 11, 12), LIGHT);
         p.stroke(curve(-21, 24, 4, 35, 23, 22), 0xD24673, 7);
         p.solid(oval(3, 29, 6.5, 6.5), GOLD, 2.7);
+    }
+
+    /** 鼓槌交替起落。敌人鼓面使用红铜和皮革的暖色，以区别我方的巡林兵。 */
+    private static void drummer(Brush p, int beat) {
+        for (int side : new int[]{-1,1}) {
+            p.solid(oval(side*19,32,12,8),DARK,4.5);
+            p.push(0,0,1);
+            if (side<0) p.mirror();
+            p.solid(curve(13,-30,31,-47,42,-36,35,-16,19,-13,10,-19,13,-30),
+                    0xA34342,4.2);
+            p.fill(poly(21,-27,36,-35,26,-20),0xF78257);
+            p.pop();
+        }
+        p.solid(oval(0,-12,32,27),0xA03D43,4.2);
+        p.fill(oval(0,-16,25,19),0xE57445);
+        p.stroke(-23,-29,22,-29,0xFBCC62,5.3);
+        eyes(p,1,-17,DARK);
+        p.solid(oval(0,-2,13,10),0xF5A177,3);
+        for(int side : new int[]{-1,1}) {
+            p.fill(oval(5*side,-3,2.5,3.8),DARK);
+            p.solid(poly(16*side,3,24*side,-11,24*side,4),LIGHT,2.4);
+        }
+        p.solid(curve(-29,11,-32,20,-26,30,0,44,26,30,32,20,29,11,
+                0,16,-29,11),0xBE3239,4);
+        p.stroke(-23,20,-13,30,GOLD,4);
+        p.stroke(-13,30,0,21,GOLD,4);
+        p.stroke(0,21,13,30,GOLD,4);
+        p.stroke(13,30,23,20,GOLD,4);
+        p.solid(oval(0,12,30,8),0xFFCF7A,3);
+        for(int side : new int[]{-1,1}) {
+            int x=side*24, y=-3+beat*side*5;
+            p.stroke(side*43,15,x,y,INK,9);
+            p.stroke(side*43,15,x,y,0xDE8F41,4);
+            p.solid(oval(x,y,7,7),GOLD,3.3);
+            p.spot(x-1.5,y-2,2.8,LIGHT);
+        }
+    }
+
+    /** 咒藤巫的藤条由下向上包住面具，红色叉形符号呼应减益。 */
+    private static void hex(Brush p) {
+        for(int side : new int[]{-1,1}) {
+            p.push(0,0,1);
+            if(side<0) p.mirror();
+            var vine=curve(4,9,40,45,39,15,39,3,29,2,21,1,27,-6);
+            p.stroke(vine,INK,13);
+            p.stroke(vine,0x43986A,6);
+            p.solid(poly(23,20,41,19,42,35),PINK,3);
+            p.solid(poly(33,1,39,13,50,-4),PINK,3);
+            p.solid(curve(9,-14,13,-38,34,-43,24,-32,30,-24,26,-12,9,-14),
+                    0x82B853,4);
+            p.pop();
+        }
+        p.solid(curve(-24,-4,-28,20,-18,38,-14,27,-5,40,5,21,17,35,
+                27,15,22,-6,-2,2,-24,-4),0x28505B,4);
+        p.solid(curve(-33,-15,-15,-44,13,-33,33,-26,29,-8,26,6,1,21,
+                -31,13,-33,-15),0x792F68,4.6);
+        p.solid(oval(-1,-3,23,14),DARK,3.3);
+        eyes(p,0,-4,0xFDF870);
+        p.solid(poly(-17,-25,0,-47,17,-25,0,-14),0xB23767,3.8);
+        p.stroke(-6,-35,6,-24,0xFFE8A6,4);
+        p.stroke(6,-35,-6,-24,0xFFE8A6,4);
+        for(int side : new int[]{-1,1}) {
+            p.fill(poly(-6*side,7,0,9,-4*side,15),LIGHT);
+        }
+        p.stroke(-11,22,-8,28,0x8EEC92,3);
+        p.stroke(6,19,11,25,0x8EEC92,3);
+    }
+
+    /** 影灵的焰尾根据五档相位摇动。双角和眼色沿用兽王的形象。 */
+    private static void wisp(Brush p, int frame) {
+        double bend=frame*4;
+        p.glow(0,0,52,0xCF7FFF,180);
+        p.solid(curve(-23,14,-44,-5,-32,-21,-28,-9,-18,-9,
+                -12,-15,-21+bend,-39,4+bend,-35,13,-12,
+                20,-22,15+bend,-28,36,-22,28,5,24,28,1,26,
+                -19,37,-34,28,-20,24,-23,14),0x5F359C,4);
+        p.fill(curve(-23,3,-11,-6,-10+bend*.5,-26,6,-20,6,-2,
+                16,-4,19+bend*.5,-12,28,18,1,20,-22,25,-23,3),0xBD7BF3);
+        p.solid(oval(1,6,20,14),DARK,3.6);
+        p.stroke(-13,3,-6,7,GOLD,4.5);
+        p.stroke(6,7,13,3,GOLD,4.5);
+        p.star(-3,-9,5.7,0xFFE6F8);
     }
 }

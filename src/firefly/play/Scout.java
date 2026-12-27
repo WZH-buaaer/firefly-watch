@@ -12,7 +12,8 @@ import java.util.*;
  */
 public final class Scout {
     public record Proposal(int slot, TowerType type, double reach, double value) {}
-    public record Lane(int count, int armorCount, int fastCount, int threat, double seconds) {}
+    public record Lane(int count, int armorCount, int fastCount, int threat, double seconds,
+                       int blockable, double physicalResistance, double magicResistance) {}
     private final Game game;
     private final List<Lane> lanes;
     private final Map<EnemyType,Integer> population;
@@ -52,6 +53,7 @@ public final class Scout {
     private Lane summarize(List<Spawn> plan,int index) {
         int first = Integer.MAX_VALUE, last = 0;
         int count = 0, armored = 0, fast = 0, threat = 0;
+        int blockable = 0, physical = 0, magic = 0;
         for (Spawn event : plan) {
             if (event.route() != index) continue;
             first = Math.min(first,event.tick());
@@ -59,10 +61,14 @@ public final class Scout {
             count++;
             if (event.type().armor() > 0) armored++;
             if (event.type().speed() >= 100) fast++;
+            if (event.type().blockable()) blockable++;
+            physical += event.type().resistPercent(false);
+            magic += event.type().resistPercent(true);
             threat += event.type().leak();
         }
         double seconds = count > 1 ? (last-first)/(double)Game.TICKS_PER_SECOND : 0;
-        return new Lane(count,armored,fast,threat,seconds);
+        double scale = Math.max(1,count)*100.0;
+        return new Lane(count,armored,fast,threat,seconds,blockable,physical/scale,magic/scale);
     }
 
     private Proposal rankSites() {
@@ -71,7 +77,7 @@ public final class Scout {
         List<Point> slots = game.stage().slots();
         for (int slot = 0; slot < slots.size(); slot++) {
             if (game.tower(slot) != null) continue;
-            for (TowerType type : TowerType.values()) {
+            for (TowerType type : Loadout.towers(game.stage().id())) {
                 if (type.cost() > game.coins()) continue;
                 Proposal current = evaluate(slot,type,weights);
                 if (current.value() > 0 && (best == null || current.value() > best.value())) {
@@ -91,6 +97,10 @@ public final class Scout {
             for (Tower tower : game.towers()) {
                 Point site = game.stage().slots().get(tower.slot());
                 double radius = game.range(tower.type(),tower.level());
+                if (tower.type()==TowerType.CAMP) {
+                    site = tower.rally();
+                    radius = Game.guardRange(tower.branch());
+                }
                 existing += covered(route,site,radius) * tower.level();
             }
             result[i] = lanes.get(i).threat() / (1 + existing / 350.0);
@@ -101,11 +111,20 @@ public final class Scout {
     private Proposal evaluate(int slot,TowerType type,double[] weights) {
         Point center = game.stage().slots().get(slot);
         double reach = 0, score = 0;
+        double radius = game.range(type,1);
         double dps = game.damage(type,1)*Game.TICKS_PER_SECOND/game.interval(type,1);
+        // 新兵营的范围取决于自动集结点、士兵的警戒圈和两名初始守卫。
+        // 不能把任意调兵时的部署半径当成全程可输出的距离。
+        if (type == TowerType.CAMP) {
+            center = game.defaultRally(slot);
+            if (center == null) return new Proposal(slot,type,0,0);
+            radius = Game.guardRange(null);
+            dps *= 2;
+        }
         for (int i=0; i<lanes.size(); i++) {
             if (weights[i] == 0) continue;
             Route route = game.stage().routes().get(i);
-            double length = covered(route,center,game.range(type,1));
+            double length = covered(route,center,radius);
             reach += length;
             score += weights[i]*length*affinity(type,lanes.get(i));
         }
@@ -117,12 +136,15 @@ public final class Scout {
         double armor = (double)lane.armorCount()/lane.count();
         double fast = (double)lane.fastCount()/lane.count();
         double density = Math.min(2.0,(lane.count()-1)/Math.max(1,lane.seconds()));
-        return switch (type) {
+        double resistance = type.magic() ? lane.magicResistance() : lane.physicalResistance();
+        double rating = switch (type) {
             case BUD -> 1 - .65*armor;
             case MORTAR -> 1 + .48*density + .32*armor;
             case FROST -> 1.35 + 1.15*fast;
             case SPARK -> 1 + .68*density - .4*armor;
+            case CAMP -> (double)lane.blockable()/lane.count() * (1.4 + .5*fast - .4*armor);
         };
+        return rating*(1-resistance);
     }
 
     /**

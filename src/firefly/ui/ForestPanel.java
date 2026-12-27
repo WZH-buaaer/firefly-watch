@@ -27,7 +27,7 @@ import static firefly.play.Order.Op;
 public final class ForestPanel extends JPanel implements AutoCloseable {
     private static final long serialVersionUID = 1L;
     enum Screen { HOME, MAPS, GUIDE, LOG, PLAY }
-    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT }
+    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE }
 
     final Controls controls = new Controls();
     final Landscape scene = new Landscape();
@@ -37,7 +37,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     private final ForestMusic score = new ForestMusic();
     boolean musicEnabled = true;
     private final Archive archive;
-    private final BufferedImage[] fields = new BufferedImage[3];
+    private final BufferedImage[] fields = new BufferedImage[Atlas.size()];
     private final Menus menus = new Menus(this);
     private final Battlefield field = new Battlefield(this);
     private final Timer clock;
@@ -58,12 +58,14 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     int selected = -1;
     int speed = 1;
     boolean aiming;
+    boolean rallying;
     TowerType blueprint;
     double time;
 
     public ForestPanel(Path saves) {
         archive = new Archive(saves);
         book = archive.load();
+        musicEnabled = book.music();
         if (!archive.warning().isEmpty()) notice(archive.warning());
         setBackground(SKY);
         setPreferredSize(new Dimension(W,H));
@@ -153,7 +155,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void start(int id) {
-        attach(new Session(Atlas.stage(id),difficulty,ThreadLocalRandom.current().nextLong()));
+        attach(new Session(Atlas.stage(id),difficulty,ThreadLocalRandom.current().nextLong(),book.unlockMask()));
         checkpoint();
     }
 
@@ -213,6 +215,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void toggleMusic() {
         musicEnabled = !musicEnabled;
+        book.music(musicEnabled);
+        writeBook();
         if (!GraphicsEnvironment.isHeadless()) score.setEnabled(musicEnabled);
         notice(musicEnabled ? "已打开背景音乐" : "已关闭背景音乐");
     }
@@ -326,9 +330,9 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         Phase phase = game.phase();
         if (!session.submit(op,p,q)) return false;
         cue(switch (op) {
-            case BUILD, UPGRADE, CHOOSE -> Cue.BUILD;
+            case BUILD, UPGRADE, CHOOSE, SPECIALIZE, RALLY -> Cue.BUILD;
             case START -> Cue.START;
-            case NOVA, FREEZE -> Cue.SKILL;
+            case NOVA, FREEZE, COMMAND -> Cue.SKILL;
             default -> Cue.CLICK;
         });
         afterChange(phase);
@@ -337,16 +341,22 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void clearSelection() {
         aiming = false;
+        rallying = false;
         blueprint = null;
         selected = -1;
     }
 
     void pickType(TowerType type) {
+        if (!game.loadout().allows(type)) {
+            notice("本关不能携带"+type.title()+"，请从右侧列表选择");
+            return;
+        }
         if (game.coins() < type.cost()) {
             notice("还差 " + (type.cost()-game.coins()) + " 枚金币");
             return;
         }
         aiming = false;
+        rallying = false;
         if (selected >= 0 && game.tower(selected) == null) {
             order(Op.BUILD,selected,type.ordinal());
             clearSelection();
@@ -368,6 +378,13 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void clickField() {
         int x = controls.x - MAP_X, y = controls.y - MAP_Y;
+        if (rallying) {
+            if (order(Op.RALLY,selected,Order.rallyKey(x,y))) {
+                rallying = false;
+                notice("集结点已移动");
+            } else notice("请点击兵营圈内的另一处道路");
+            return;
+        }
         if (aiming) {
             if (order(Op.NOVA,x,y)) clearSelection();
             else notice("范围内没有敌人，技能尚未消耗");
@@ -404,6 +421,69 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         }
     }
 
+    void improve() {
+        Tower tower=game.tower(selected);
+        if (tower==null) return;
+        rallying=false;
+        if (tower.level()==2) {
+            dialog=Dialog.SPECIALIZE;
+            controls.reset();
+        } else if (tower.level()==3) {
+            notice("本塔已完成进阶");
+        } else if (!order(Op.UPGRADE,selected,0)) notice("升级需要 "+tower.type().upgrade(1)+" 枚金币");
+    }
+
+    void promote(Branch branch) {
+        if (dialog!=Dialog.SPECIALIZE) return;
+        if (!game.loadout().allows(branch)) {
+            notice("永久解锁条件    "+Loadout.requirement(branch));
+            return;
+        }
+        if (order(Op.SPECIALIZE,selected,branch.ordinal())) {
+            dialog=Dialog.NONE;
+            notice("进阶成功    "+branch.title());
+            checkpoint();
+        } else notice("金币还不够，可稍后再来");
+    }
+
+    /** 多个兵营独立冷却。未选中时，优先定位到可号令的兵营。 */
+    private Tower selectCamp(boolean preferReady) {
+        Tower current=game.tower(selected);
+        if (current!=null && current.type()==TowerType.CAMP) return current;
+        Tower candidate=null;
+        for (Tower tower:game.towers()) {
+            if (tower.type()!=TowerType.CAMP) continue;
+            if (candidate==null) candidate=tower;
+            if (!preferReady || tower.commandCooldown()==0) {candidate=tower; break;}
+        }
+        if (candidate==null) notice("请先建造巡林兵营");
+        else {
+            clearSelection();
+            selected=candidate.slot();
+        }
+        return candidate;
+    }
+
+    void rally() {
+        Tower camp=selectCamp(false);
+        if (camp!=null) {
+            rallying=!rallying;
+            cue(Cue.CLICK);
+        }
+    }
+
+    void command() {
+        Tower camp=selectCamp(true);
+        if (camp==null) return;
+        if (game.phase()!=Phase.ACTIVE) { notice("战斗中可下达冲锋命令"); return; }
+        if (camp.commandCooldown()>0) {
+            notice("冲锋冷却中，还需 "+((camp.commandCooldown()+29)/30)+" 秒");
+        } else if (order(Op.COMMAND,camp.slot(),0)) {
+            rallying=false;
+            notice("冲锋！守卫恢复生命并加速 4 秒");
+        } else notice("守卫正在重整，请稍候");
+    }
+
     void scout() {
         if (game.phase()==Phase.READY && playback==null) {
             scout = new Scout(game);
@@ -424,6 +504,10 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             return;
         }
         if (dialog != Dialog.NONE) {
+            if (dialog==Dialog.SPECIALIZE && (key==KeyEvent.VK_1 || key==KeyEvent.VK_2)) {
+                int index=game.tower(selected).type().ordinal()*2+key-KeyEvent.VK_1;
+                promote(Branch.values()[index]);
+            }
             if (key == KeyEvent.VK_P && dialog == Dialog.PAUSE) dialog = Dialog.NONE;
             return;
         }
@@ -439,14 +523,14 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             }
             return;
         }
-        if (index >= 0 && index < 4) pickType(TowerType.values()[index]);
+        if (index >= 0 && index < TowerType.values().length) pickType(TowerType.values()[index]);
         if (key == KeyEvent.VK_SPACE) launch();
         if (key == KeyEvent.VK_TAB) scout();
         if (key == KeyEvent.VK_Q) useSkill(Skill.NOVA);
         if (key == KeyEvent.VK_E) useSkill(Skill.FREEZE);
-        if (key == KeyEvent.VK_U && game.tower(selected) != null) {
-            if (!order(Op.UPGRADE,selected,0)) notice("金币不足或防御塔已满级");
-        }
+        if (key == KeyEvent.VK_U) improve();
+        if (key == KeyEvent.VK_R) rally();
+        if (key == KeyEvent.VK_C) command();
     }
 
     @Override protected void paintComponent(Graphics graphics) {
@@ -466,7 +550,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             box(g,(W-width)/2,17,width,48,18,DEEP,GOLD);
             mid(g,message,W/2,41,18,LIGHT);
         }
-        int cursor = aiming && dialog == Dialog.NONE && controls.over(MAP_X,MAP_Y,1000,690)
+        int cursor = (aiming || rallying) && dialog == Dialog.NONE && controls.over(MAP_X,MAP_Y,1000,690)
                 ? Cursor.CROSSHAIR_CURSOR : controls.hovering() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;
         if (getCursor().getType()!=cursor) setCursor(Cursor.getPredefinedCursor(cursor));
         g.dispose();

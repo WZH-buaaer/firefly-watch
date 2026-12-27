@@ -1,5 +1,6 @@
 package firefly.engine;
 
+import firefly.data.Branch;
 import firefly.data.Point;
 import firefly.data.TowerType;
 
@@ -9,6 +10,8 @@ import firefly.data.TowerType;
  */
 public final class Tower {
     public static final int MAX_LEVEL = 3;
+    public static final int COMMAND_DURATION = 4 * Game.TICKS_PER_SECOND;
+    public static final int COMMAND_COOLDOWN = 16 * Game.TICKS_PER_SECOND;
 
     private final int slot;
     private final TowerType type;
@@ -19,6 +22,12 @@ public final class Tower {
     private int kills;
     private int cooldown;
     private boolean flip;
+    private boolean cursed;
+    private Branch branch;
+    private int volleys;
+    private Point rally;
+    private int commandTime;
+    private int commandCooldown;
 
     Tower(int slot, TowerType type, Point center) {
         this.slot = slot;
@@ -60,6 +69,48 @@ public final class Tower {
         return cooldown;
     }
 
+    public Branch branch() {
+        return branch;
+    }
+
+    public boolean cursed() {
+        return cursed;
+    }
+
+    public Point rally() {
+        return rally;
+    }
+
+    public int commandTime() {
+        return commandTime;
+    }
+
+    public int commandCooldown() {
+        return commandCooldown;
+    }
+
+    void curse(boolean active) {
+        cursed = active;
+    }
+
+    int adjustedInterval(int ticks) {
+        return cursed ? (ticks * 3 + 1) / 2 : ticks;
+    }
+
+    void rally(Point point) {
+        rally = point;
+    }
+
+    void orderCharge() {
+        commandTime = COMMAND_DURATION;
+        commandCooldown = COMMAND_COOLDOWN;
+    }
+
+    void tickCommand() {
+        if (commandTime > 0) commandTime--;
+        if (commandCooldown > 0) commandCooldown--;
+    }
+
     Point center() {
         return center;
     }
@@ -67,6 +118,12 @@ public final class Tower {
     void upgrade() {
         spent += type.upgrade(level);
         level++;
+    }
+
+    void specialize(Branch option) {
+        upgrade();
+        branch = option;
+        volleys = 0;
     }
 
     void target(Target next) {
@@ -79,6 +136,7 @@ public final class Tower {
 
     void reload() {
         cooldown = 0;
+        cursed = false;
     }
 
     boolean readyToShoot() {
@@ -90,6 +148,11 @@ public final class Tower {
 
     void firedAt(Enemy enemy, int interval) {
         flip = enemy.x() < center.x();
-        cooldown = interval;
+        cooldown = adjustedInterval(interval);
+        volleys++;
+    }
+
+    boolean freezingShot() {
+        return branch == Branch.GLACIER && volleys % 4 == 0;
     }
 }

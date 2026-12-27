@@ -1,22 +1,28 @@
 package firefly.art;
 
 import firefly.data.TowerType;
+import firefly.data.Branch;
 import java.awt.Shape;
 import java.awt.geom.Path2D;
 
 import static firefly.art.Brush.*;
 
-/** 四种守卫。升级后花盆会加上金边，三级额外获得一对金色翅叶。 */
+/** 植物与兵营的视觉入口。升级后花盆镶金，进阶时保留基座，替换武器及轮廓。 */
 final class Guardians {
     private static final int LEAF = 0x56B953;
     private static final int LIME = 0xC6EB60;
 
-    static void draw(Brush p, TowerType type, int level) {
+    static void draw(Brush p, TowerType type, int level, Branch branch) {
+        if (type == TowerType.CAMP) {
+            WatchPost.camp(p, level, branch);
+            return;
+        }
         int accent = switch (type) {
             case BUD -> LIME;
             case FROST -> 0x72EDFF;
             case MORTAR -> 0xFF8F35;
             case SPARK -> 0xF7A3FF;
+            case CAMP -> GOLD;
         };
         p.wash(oval(0, 31, 43, 15), 0x020C1C, 140);
         if (level == 3) p.glow(0, 0, 61, accent, 126);
@@ -33,6 +39,10 @@ final class Guardians {
                     31, 19, 17, 16, 4, 15, 3, 5), 0x388353, 3.3);
             p.stroke(12, 8, 29, 5, LEAF, 3.5);
             p.pop();
+        }
+        if (branch != null) {
+            Specialists.draw(p, branch);
+            return;
         }
         switch (type) {
             case BUD -> bud(p);
@@ -53,7 +63,7 @@ final class Guardians {
         p.spot(-1, 28, 2.7, LIGHT);
     }
 
-    private static void face(Brush p, double x, double y, int eyes, int blush) {
+    static void face(Brush p, double x, double y, int eyes, int blush) {
         p.push(x, y, 1);
         for (int side : new int[] { -1, 1 }) {
             p.fill(oval(11 * side, 0, 3.4, 5.3), eyes);
@@ -103,14 +113,22 @@ final class Guardians {
     }
 
     private static void mortar(Brush p) {
-        p.push(3, -11, 1);
-        p.rotate(-.60);
+        barrel(p, 3, -11, 1, -.60, 0xB67C58);
+        pumpkin(p);
+    }
+
+    static void barrel(Brush p, double x, double y, double scale, double angle, int brass) {
+        p.push(x, y, scale);
+        p.rotate(angle);
         p.solid(poly(-3, -13, 36, -12, 36, 12, -3, 13), 0x2F3A54, 4);
         p.stroke(12, -8, 30, -8, 0x8189A6, 4);
         p.stroke(22, -11, 22, 11, GOLD, 5);
-        p.solid(oval(36, 0, 8, 15), 0xB67C58, 4);
+        p.solid(oval(36, 0, 8, 15), brass, 4);
         p.fill(oval(38, 0, 4, 10), 0x181831);
         p.pop();
+    }
+
+    static void pumpkin(Brush p) {
         p.solid(curve(-17, -24, -18, -37, -30, -40,
                 -26, -50, -15, -43, -7, -36, -8, -23, -8, -22, -17, -24), LEAF, 3.6);
         p.solid(curve(-6, -30, -29, -36, -34, -14, -39, 7, -20, 13,

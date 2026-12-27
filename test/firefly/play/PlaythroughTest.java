@@ -1,6 +1,7 @@
 package firefly.play;
 
 import firefly.data.Atlas;
+import firefly.data.Branch;
 import firefly.data.Difficulty;
 import firefly.data.Relic;
 import firefly.data.Stage;
@@ -10,6 +11,7 @@ import firefly.engine.Enemy;
 import firefly.engine.Game;
 import firefly.engine.Phase;
 import firefly.engine.Skill;
+import firefly.engine.Tower;
 import firefly.store.Archive;
 import firefly.store.Logbook;
 
@@ -28,18 +30,22 @@ import static firefly.play.Order.Op.*;
 public final class PlaythroughTest {
     private static final long SEED = 2026L;
 
-    // 每关挑选能覆盖弯道或多条路线的塔座，依次对应下方八个植物位置。
+    // 普通和困难共享策略。每关根据地图阵容挑选能覆盖弯道或多条路线的塔座。
     private static final int[][] SLOTS = {
             {7, 1, 0, 10, 4, 3, 9, 8},
             {4, 5, 11, 12, 7, 8, 6, 0},
-            {1, 5, 4, 2, 11, 8, 0, 9}
+            {1, 11, 4, 2, 5, 8, 0, 9},
+            {9, 5, 4, 8, 2, 7, 3, 6}
     };
-    private static final TowerType[] PLANTS = {
-            MORTAR, BUD, SPARK, FROST, BUD, MORTAR, BUD, SPARK
+    private static final TowerType[][] PLANTS = {
+            {MORTAR, BUD, SPARK, CAMP, BUD, MORTAR, BUD, FROST},
+            {MORTAR, BUD, BUD, CAMP, BUD, MORTAR, BUD, SPARK},
+            {SPARK, BUD, BUD, CAMP, BUD, SPARK, BUD, FROST},
+            {MORTAR, BUD, FROST, CAMP, BUD, MORTAR, BUD, MORTAR}
     };
     // 同一位置第一次出现时建造，此后再出现就升级。金币不足则等下波再试。
     private static final int[] PURCHASES = {
-            0, 1, 0, 1, 0, 2, 1, 2, 3, 2, 4, 4, 4, 3, 3, 5, 6, 7, 5, 6, 7
+            0, 1, 1, 0, 1, 2, 0, 2, 3, 2, 4, 4, 4, 3, 3, 5, 6, 7, 5, 6, 7, 5, 6, 7
     };
     private static final Relic[] PREFERENCE = {
             GEAR, SUN, LENS, WINTER, LUCK, COIN, HEART, HOURGLASS
@@ -56,6 +62,7 @@ public final class PlaythroughTest {
     private static Recording play(int map, Difficulty difficulty, boolean interrupt) {
         Session session = new Session(Atlas.stage(map), difficulty, SEED);
         int index = 0;
+        int spawned = 0;
         boolean resumed = false;
         while (session.game().phase() == Phase.READY) {
             while (index < PURCHASES.length && purchase(session, PURCHASES[index])) {
@@ -67,28 +74,42 @@ public final class PlaythroughTest {
                 check(game.tick() < Recording.MAX_TICKS, "战斗未在预期时间内结束");
                 game.step();
                 game.drainEffects();
-                // 第三波时玩家已有遗物。选择弹丸飞行期间读档，覆盖追踪目标的重建。
-                if (interrupt && !resumed && game.wave() == 3 && !game.shots().isEmpty()) {
+                // 第三波起玩家已有遗物。雷光菇没有弹丸，等第一枚实际飞行的弹丸出现再验证。
+                if (interrupt && !resumed && game.wave() >= 3 && !game.shots().isEmpty()) {
                     session = saveAndLoad(session);
                     resumed = true;
                 }
                 useSkills(session);
             }
+            spawned += session.game().waveSize();
             if (session.game().phase() == Phase.CHOICE) {
                 chooseRelic(session);
             }
         }
         check(!interrupt || resumed, "没有执行断点测试");
         Recording result = session.snapshot();
-        check(result.phase() == Phase.WON, "未能通关 " + map + " " + difficulty);
+        check(result.phase() == Phase.WON, "未能通关 " + map + " " + difficulty + "，波次 " + result.wave());
+        check(result.kills()==spawned, "未拦截全部敌人 " + map + " " + difficulty + "，漏过 " + (spawned-result.kills()));
         return result;
     }
 
     private static boolean purchase(Session session, int position) {
         Game game = session.game();
         int slot = SLOTS[game.stage().id() - 1][position];
+        TowerType type = PLANTS[game.stage().id() - 1][position];
         if (game.tower(slot) == null) {
-            return session.submit(BUILD, slot, PLANTS[position].ordinal());
+            return session.submit(BUILD, slot, type.ordinal());
+        }
+        if (game.tower(slot).level()==2) {
+            // 只使用新玩家已有的路线，测试不借用账号中已经解锁的进阶权限。
+            Branch path = switch (type) {
+                case BUD -> position==1 ? Branch.RANGER : Branch.THORN;
+                case MORTAR -> Branch.VOLCANO;
+                case SPARK -> Branch.STORM;
+                case CAMP -> Branch.SHIELD;
+                case FROST -> Branch.GLACIER;
+            };
+            return session.submit(SPECIALIZE,slot,path.ordinal());
         }
         return session.submit(UPGRADE, slot, 0);
     }
@@ -106,6 +127,12 @@ public final class PlaythroughTest {
     /** 六只以上时冻结全场。枚举敌人位置，流星雨至少能覆盖四只时再释放。 */
     private static void useSkills(Session session) {
         Game game = session.game();
+        for (Tower camp : game.towers()) {
+            if (camp.type()!=CAMP || camp.commandCooldown()!=0) continue;
+            if (game.guards().stream().anyMatch(g -> g.slot()==camp.slot() && g.fighting())) {
+                session.submit(COMMAND,camp.slot(),0);
+            }
+        }
         if (game.enemies().size() >= 6 && game.cooldown(Skill.FREEZE) == 0) {
             check(session.submit(FREEZE, 0, 0), "全场冻结失败");
         }
@@ -153,7 +180,7 @@ public final class PlaythroughTest {
                 check(copy.game().relics().equals(source.game().relics()), "遗物不同");
                 return copy;
             } finally {
-                Files.deleteIfExists(directory.resolve("watch.dat"));
+                Files.deleteIfExists(directory.resolve(Archive.FILE));
                 Files.delete(directory);
             }
         } catch (IOException error) {
@@ -167,7 +194,7 @@ public final class PlaythroughTest {
             expectedKills += Waves.plan(stage, wave, difficulty).size();
         }
         Recording full = run(stage.id(), difficulty);
-        check(full.stars() == 3 && full.kills() == expectedKills, "防线出现漏怪");
+        check(full.stars() == 3 && full.kills() >= expectedKills, "防线出现漏怪");
         Recording resumed = play(stage.id(), difficulty, true);
         check(full.equals(resumed), "读档续玩与连续游玩的指令或结果不同");
         Playback replay = new Playback(resumed);
@@ -185,7 +212,7 @@ public final class PlaythroughTest {
     }
 
     public static void main(String[] args) {
-        for (int map = 1; map <= 3; map++) {
+        for (int map = 1; map <= Atlas.size(); map++) {
             for (Difficulty difficulty : Difficulty.values()) {
                 verify(Atlas.stage(map), difficulty);
             }

@@ -27,6 +27,7 @@ public final class Waves {
             case 1 -> meadow(timeline, wave);
             case 2 -> maple(timeline, wave);
             case 3 -> moon(timeline, wave);
+            case 4 -> marsh(timeline, wave);
             default -> throw new IllegalArgumentException("关卡不存在");
         }
         return timeline.finish();
@@ -42,6 +43,7 @@ public final class Waves {
             case 1 -> 1.0 + 0.04 * n + 0.030 * n * n;
             case 2 -> 0.95 + 0.04 * n + 0.036 * n * n;
             case 3 -> 0.95 + 0.05 * n + 0.032 * n * n;
+            case 4 -> 1.05 + 0.065 * n + 0.031 * n * n;
             default -> throw new IllegalArgumentException("缺少关卡血量表");
         };
     }
@@ -57,6 +59,7 @@ public final class Waves {
             }
             case 3 -> {
                 t.north(0, 36, 3, SHELL);
+                t.north(75, 1, 1, DRUM);
                 t.north(95, 24, 4, SLIME, BAT);
                 t.north(292, 29, 2, SLIME);
             }
@@ -67,12 +70,13 @@ public final class Waves {
             }
             case 5 -> {
                 t.north(0, 23, 3, SHELL, SHAMAN, SLIME, SLIME);
+                t.north(117, 1, 1, HEX);
                 t.north(296, 22, 3, MOTH, BAT);
             }
             case 6 -> {
-                t.north(0, 23, 2, SHELL, MOTH, SLIME);
+                t.north(0, 23, 2, SHELL, MOTH, DRUM);
                 t.north(145, 1, 1, BOSS);
-                t.north(168, 21, 3, SHAMAN, SLIME, BAT, MOTH);
+                t.north(168, 21, 3, HEX, SLIME, BAT, MOTH);
             }
             default -> throw new IllegalArgumentException("荧草小径波次错误");
         }
@@ -88,6 +92,7 @@ public final class Waves {
             case 2 -> {
                 t.north(0, 36, 6, SLIME);
                 t.south(36, 31, 3, SLIME, BAT);
+                t.south(9, 1, 1, DRUM);
                 t.north(228, 24, 2, BAT);
             }
             case 3 -> {
@@ -95,8 +100,8 @@ public final class Waves {
                 t.north(12, 40, 4, MOTH, BAT);
             }
             case 4 -> {
-                t.north(0, 38, 3, SHELL, SLIME, MOTH);
-                t.south(10, 28, 4, MOTH, BAT);
+                t.north(0, 38, 3, SHELL, HEX, MOTH);
+                t.south(10, 28, 3, DRUM, MOTH, BAT);
             }
             case 5 -> {
                 t.south(0, 33, 3, SHELL, SHAMAN, SLIME);
@@ -104,17 +109,17 @@ public final class Waves {
             }
             case 6 -> {
                 t.north(0, 30, 3, SHELL, SHAMAN, MOTH);
-                t.south(10, 26, 3, SLIME, MOTH, BAT, BAT);
+                t.south(10, 26, 3, DRUM, MOTH, BAT, BAT);
             }
             case 7 -> {
                 t.north(0, 30, 4, MOTH, SHAMAN, SHELL);
-                t.south(10, 30, 4, SHELL, BAT, BAT);
+                t.south(10, 30, 4, SHELL, HEX, BAT);
             }
             case 8 -> {
                 t.north(0, 29, 2, SHELL, MOTH, SHAMAN);
                 t.south(15, 28, 4, SLIME, SHELL, BAT);
                 t.north(183, 1, 1, BOSS);
-                t.north(211, 27, 3, MOTH, BAT);
+                t.north(211, 27, 3, DRUM, MOTH, BAT);
             }
             default -> throw new IllegalArgumentException("枫糖溪谷波次错误");
         }
@@ -133,14 +138,14 @@ public final class Waves {
             }
             case 3 -> {
                 t.south(0, 40, 3, SHELL, SLIME);
-                t.north(18, 36, 4, MOTH, BAT);
+                t.north(18, 36, 3, DRUM, MOTH, BAT);
             }
             case 4 -> {
                 t.north(0, 38, 3, SHELL, SHAMAN, SLIME);
                 t.south(14, 36, 4, MOTH, BAT);
             }
             case 5 -> {
-                t.south(0, 36, 3, SHELL, SHAMAN, MOTH);
+                t.south(0, 36, 3, SHELL, HEX, MOTH);
                 t.north(15, 30, 5, MOTH, BAT);
             }
             case 6 -> {
@@ -149,25 +154,90 @@ public final class Waves {
             }
             case 7 -> {
                 t.south(0, 29, 4, SHELL, SHAMAN, SLIME);
-                t.north(15, 30, 4, BAT, BAT, MOTH);
+                t.north(15, 30, 4, DRUM, BAT, MOTH);
             }
             case 8 -> {
                 t.north(0, 30, 4, SHELL, SHAMAN, MOTH);
-                t.south(14, 30, 4, MOTH, SHELL, BAT);
+                t.south(14, 30, 4, MOTH, HEX, BAT);
             }
             case 9 -> {
-                t.north(0, 27, 5, SHELL, MOTH, BAT);
-                t.south(12, 28, 5, MOTH, SHAMAN, BAT);
+                t.north(0, 27, 5, SHELL, DRUM, BAT);
+                t.south(12, 28, 5, MOTH, HEX, BAT);
             }
             case 10 -> {
                 t.north(0, 31, 2, MOTH, SHAMAN, SHELL);
                 t.south(10, 33, 2, SHELL, SHAMAN, MOTH);
                 t.north(190, 1, 1, BOSS);
                 t.south(214, 1, 1, BOSS);
-                t.north(222, 27, 3, BAT, MOTH);
-                t.south(244, 27, 3, MOTH, BAT);
+                t.north(222, 27, 3, DRUM, MOTH);
+                t.south(244, 27, 3, MOTH, HEX);
             }
             default -> throw new IllegalArgumentException("霜月双桥波次错误");
+        }
+    }
+
+    /**
+     * 沼泽的两条路线从不同方向汇入上方环道。前四波独立展示两种光环；
+     * 中段加入治疗和飞行突袭，最后用错开的多批援军掩护首领。
+     * 首领在战斗过程中召唤的影灵不在预设表中。
+     */
+    private static void marsh(Timeline t, int wave) {
+        switch (wave) {
+            case 1 -> {
+                t.north(0, 45, 6, SLIME);
+                t.south(22, 48, 6, SLIME);
+            }
+            case 2 -> {
+                t.north(0, 36, 3, DRUM, SLIME, SLIME);
+                t.south(19, 38, 4, SLIME, BAT);
+            }
+            case 3 -> {
+                t.north(0, 33, 4, BAT, SLIME);
+                t.south(4, 37, 3, SHELL, HEX, SLIME);
+            }
+            case 4 -> {
+                t.north(0, 32, 4, MOTH, BAT, BAT);
+                t.south(18, 33, 3, DRUM, SHELL, HEX);
+            }
+            case 5 -> {
+                t.north(0, 36, 4, SHELL, SHAMAN, SLIME);
+                t.south(23, 25, 4, DRUM, MOTH, SLIME);
+            }
+            case 6 -> {
+                t.north(0, 29, 3, SHELL, HEX, MOTH, BAT);
+                t.south(5, 34, 4, MOTH, SHAMAN, SHELL);
+                t.south(176, 1, 1, BOSS);
+            }
+            case 7 -> {
+                t.south(0, 26, 5, DRUM, SLIME, BAT);
+                t.north(33, 29, 4, HEX, SHELL, SLIME);
+            }
+            case 8 -> {
+                t.south(0, 25, 5, SHELL, HEX, SHAMAN);
+                t.north(14, 28, 5, MOTH, BAT, DRUM);
+            }
+            case 9 -> {
+                t.south(0, 32, 5, MOTH, SHAMAN, BAT);
+                t.north(13, 28, 5, DRUM, MOTH, SHELL);
+                t.north(131, 1, 1, BOSS);
+            }
+            case 10 -> {
+                t.north(0, 31, 5, SHELL, HEX, MOTH);
+                t.south(10, 29, 6, BAT, DRUM, SHELL);
+            }
+            case 11 -> {
+                t.south(0, 24, 6, HEX, BAT, SHELL);
+                t.north(35, 25, 6, SHAMAN, DRUM, MOTH);
+            }
+            case 12 -> {
+                t.north(0, 28, 3, SHELL, DRUM, SHAMAN);
+                t.south(15, 30, 3, MOTH, HEX, SHELL);
+                t.north(126, 1, 1, BOSS);
+                t.south(240, 1, 1, BOSS);
+                t.north(290, 26, 3, HEX, MOTH, DRUM);
+                t.south(320, 26, 3, SHAMAN, MOTH, SHELL);
+            }
+            default -> throw new IllegalArgumentException("紫雾沼泽波次错误");
         }
     }
 

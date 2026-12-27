@@ -3,11 +3,15 @@ package firefly.data;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 关卡图集。依次引入单路回折、双路合流和十字交汇。 */
+/** 关卡图集。依次引入单路回折、双路合流、十字交汇和环形双向分流。 */
 public final class Atlas {
-    private static final List<Stage> STAGES = List.of(meadow(), maple(), moon());
+    private static final List<Stage> STAGES = List.of(meadow(), maple(), moon(), marsh());
 
     private Atlas() {
+    }
+
+    public static int size() {
+        return STAGES.size();
     }
 
     public static Stage stage(int id) {
@@ -59,6 +63,25 @@ public final class Atlas {
                 675, 610, 99, 84);
         return new Stage(3, "霜月双桥", "两条桥道十字交错，留意怪物的行进方向。",
                 List.of(north, south), slots, 10, 255, 12);
+    }
+
+    /**
+     * 两队在沼泽中央共用一段环路。上路从环路底部折返，穿过十字路口；
+     * 下路则经东南角的小径抵达灯屋。两路入口分离，中段适合布置拦截线。
+     */
+    private static Stage marsh() {
+        Route north = new Route(points(
+                -15, 158, 718, 158, 718, 530, 413, 530,
+                413, 346, 935, 346));
+        Route south = new Route(points(
+                -15, 530, 204, 530, 204, 346, 413, 346, 413, 158,
+                718, 158, 718, 530, 872, 530, 872, 346, 935, 346));
+        List<Point> slots = points(
+                116, 253, 116, 438, 307, 254, 308, 438, 521, 251,
+                627, 440, 822, 247, 797, 430, 510, 438, 627, 246,
+                352, 80, 617, 78, 519, 616, 185, 620);
+        return new Stage(4, "紫雾沼泽", "两队共用环路，守住东侧的交叉口。",
+                List.of(north, south), slots, 12, 275, 12);
     }
 
     private static List<Point> points(int... xy) {

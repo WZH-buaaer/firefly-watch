@@ -39,8 +39,12 @@ final class Landscape {
         Graphics2D graphics = picture.createGraphics();
         Brush p = new Brush(graphics);
         graphics.dispose();
-        grass(p);
-        if (stage.id() > 1) creek(p);
+        if (stage.id() == 4) {
+            MoonMarsh.water(p, random);
+        } else {
+            grass(p);
+            if (stage.id() > 1) creek(p);
+        }
         road(p);
         if (stage.id() == 2) {
             bridge(p, 388, 341);
@@ -49,6 +53,7 @@ final class Landscape {
             bridge(p, 610, 533);
         }
         trees(p);
+        if (stage.id() == 4) MoonMarsh.mist(p, random);
         twilight(p);
         for (Route route : stage.routes()) {
             Point origin = route.at(0);
@@ -232,6 +237,9 @@ final class Landscape {
         for (Point pt : trail) {
             if (near(x, y, pt, 32 + r)) return false;
         }
+        if (stage.id() == 4) {
+            return !near(x, y, end, r + 55) && !MoonMarsh.nearReflection(x, y, r);
+        }
         return !near(x, y, end, r + 55)
                 && (stage.id() == 1 || Math.abs(x - channelX(y)) > 20 + r);
     }
@@ -265,7 +273,9 @@ final class Landscape {
         for (Plant plant : plants) {
             p.push(plant.x, plant.y, plant.size);
             if (random.nextBoolean()) p.mirror();
-            switch (plant.kind) {
+            if (stage.id() == 4) {
+                MoonMarsh.plant(p, plant.kind, random);
+            } else switch (plant.kind) {
                 case 0 -> Grove.pine(p, c, .34 + random.nextDouble() * .53);
                 case 1 -> Grove.shrub(p, c);
                 case 2 -> Grove.groundCover(p, c, random.nextInt(4));

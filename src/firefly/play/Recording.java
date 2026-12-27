@@ -2,6 +2,7 @@ package firefly.play;
 
 import firefly.data.Atlas;
 import firefly.data.Difficulty;
+import firefly.data.Loadout;
 import firefly.engine.Game;
 import firefly.engine.Phase;
 import java.util.List;
@@ -13,18 +14,24 @@ import java.util.Objects;
  */
 public record Recording(int map, Difficulty difficulty, long seed, int tick,
                         Phase phase, int wave, int lives, int coins, int kills,
-                        int score, List<Order> orders) {
+                        int score, List<Order> orders, int unlockMask) {
     public static final int MAX_TICKS = 30 * 60 * 60;
     public static final int MAX_ORDERS = 20000;
+
+    public Recording(int map, Difficulty difficulty, long seed, int tick, Phase phase,
+                     int wave, int lives, int coins, int kills, int score, List<Order> orders) {
+        this(map, difficulty, seed, tick, phase, wave, lives, coins, kills, score, orders, 0);
+    }
 
     public Recording {
         Objects.requireNonNull(difficulty);
         Objects.requireNonNull(phase);
         orders = List.copyOf(orders);
-        if (map < 1 || map > 3 || tick < 0 || tick > MAX_TICKS ||
+        if (map < 1 || map > Atlas.size() || tick < 0 || tick > MAX_TICKS ||
                 wave < 0 || wave > Atlas.stage(map).waves() || orders.size() > MAX_ORDERS) {
             throw new IllegalArgumentException("场次数据超出范围");
         }
+        new Loadout(map, unlockMask);
         int previous = 0;
         for (Order order : orders) {
             if (order.tick() < previous || order.tick() > tick) {
@@ -35,7 +42,9 @@ public record Recording(int map, Difficulty difficulty, long seed, int tick,
     }
 
     public boolean agreesWith(Game game) {
-        return game.tick() == tick && game.phase() == phase &&
+        return game.stage().id() == map && game.difficulty() == difficulty &&
+               game.seed() == seed && game.loadout().mask() == unlockMask &&
+               game.tick() == tick && game.phase() == phase &&
                game.wave() == wave && game.lives() == lives &&
                game.coins() == coins && game.kills() == kills &&
                game.score() == score;

@@ -1,6 +1,7 @@
 package firefly.store;
 
 import firefly.data.Difficulty;
+import firefly.data.Atlas;
 import firefly.engine.Phase;
 import firefly.play.Recording;
 import java.util.EnumSet;
@@ -8,7 +9,7 @@ import java.util.Set;
 
 /** 玩家档案。最高分和星级分别取最大值，所以一次低分三星不会抹掉旧的高分。 */
 public final class Logbook {
-    private static final int MAPS = 3;
+    private static final int MAPS = Atlas.size();
     private final Best[][] records = new Best[MAPS][Difficulty.values().length];
     private final EnumSet<Badge> badges = EnumSet.noneOf(Badge.class);
     private Recording current;
@@ -17,6 +18,7 @@ public final class Logbook {
     private int victories;
     private int kills;
     private boolean sound = true;
+    private boolean music = true;
 
     public record Best(int score, int stars) {
         public Best {
@@ -44,6 +46,15 @@ public final class Logbook {
     public Set<Badge> badges() { return Set.copyOf(badges); }
     public boolean sound() { return sound; }
     public void sound(boolean value) { sound = value; }
+    public boolean music() { return music; }
+    public void music(boolean value) { music = value; }
+
+    /** 勋章是永久进度的唯一来源。开局把权限数值复制到战局，之后不再随档案变化。 */
+    public int unlockMask() {
+        int mask = 0;
+        for (Badge badge : badges) mask |= badge.unlockBit();
+        return mask;
+    }
 
     public void checkpoint(Recording recording) {
         if (recording.finished()) {

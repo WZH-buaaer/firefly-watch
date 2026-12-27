@@ -1,10 +1,14 @@
 package firefly.play;
 
 import firefly.data.Atlas;
+import firefly.data.Branch;
+import firefly.data.Loadout;
+import firefly.data.Point;
 import firefly.data.Difficulty;
 import firefly.data.TowerType;
 import firefly.engine.Enemy;
 import firefly.engine.Game;
+import firefly.engine.Guard;
 import firefly.engine.Phase;
 import firefly.engine.Shot;
 import firefly.engine.Skill;
@@ -30,7 +34,7 @@ public final class ReplayProbe {
 
     public static void main(String[] args) {
         ReplayProbe probe = new ReplayProbe();
-        for (int map = 1; map <= 3; map++) {
+        for (int map = 1; map <= Atlas.size(); map++) {
             for (Difficulty difficulty : Difficulty.values()) {
                 for (int seed = 0; seed < 20; seed++) {
                     probe.play(map, difficulty, seed);
@@ -44,7 +48,8 @@ public final class ReplayProbe {
     }
 
     private void play(int map, Difficulty difficulty, int seed) {
-        Session session = new Session(Atlas.stage(map), difficulty, seed);
+        // 0 至 15 恰好覆盖四条永久路线的全部权限组合。
+        Session session = new Session(Atlas.stage(map), difficulty, seed, seed % 16);
         Game game = session.game();
         Random player = new Random(100L + seed);
         try {
@@ -89,11 +94,17 @@ public final class ReplayProbe {
         Game game = session.game();
         int slot = player.nextInt(game.stage().slots().size());
         if (game.tower(slot) == null) {
-            session.submit(BUILD, slot, player.nextInt(TowerType.values().length));
+            var roster = Loadout.towers(game.stage().id());
+            session.submit(BUILD, slot, roster.get(player.nextInt(roster.size())).ordinal());
         } else if (player.nextInt(15) == 0) {
             session.submit(SELL, slot, 0);
         } else if (player.nextBoolean()) {
             session.submit(TARGET, slot, player.nextInt(Target.values().length));
+        } else if (game.tower(slot).level()==2) {
+            for (Branch path : Branch.values()) {
+                if (path.type()!=game.tower(slot).type() || !game.loadout().allows(path)) continue;
+                if (player.nextBoolean() && session.submit(SPECIALIZE,slot,path.ordinal())) break;
+            }
         } else {
             session.submit(UPGRADE, slot, 0);
         }
@@ -103,6 +114,17 @@ public final class ReplayProbe {
         Game game = session.game();
         if (player.nextInt(35) == 0) {
             manageTower(player, session);
+        }
+        if (game.phase() == Phase.ACTIVE && player.nextInt(75) == 0) {
+            for (Tower tower : game.towers()) {
+                if (tower.type()!=TowerType.CAMP) continue;
+                session.submit(COMMAND,tower.slot(),0);
+                // 在随机可达的路段附近尝试修改集结点。
+                Point center = game.stage().slots().get(tower.slot());
+                int x = Math.min(999,Math.max(0,(int)center.x()+player.nextInt(301)-150));
+                int y = Math.min(689,Math.max(0,(int)center.y()+player.nextInt(301)-150));
+                session.submit(RALLY,tower.slot(),Order.rallyKey(x,y));
+            }
         }
         if (!game.enemies().isEmpty() && player.nextInt(12) == 0) {
             Enemy enemy = game.enemies().get(player.nextInt(game.enemies().size()));
@@ -128,6 +150,7 @@ public final class ReplayProbe {
             check(live.cooldown(skill) == restored.cooldown(skill), skill + " 冷却时间不一致");
         }
         compareTowers(live, restored);
+        compareGuards(live, restored);
         compareEnemies(live, restored);
         compareShots(live, restored);
         phases.add(live.phase());
@@ -143,6 +166,20 @@ public final class ReplayProbe {
                     && a.refund() == b.refund(), "防御塔配置不一致，索引 " + i);
             check(a.flip() == b.flip() && a.target() == b.target() && a.kills() == b.kills()
                     && a.cooldown() == b.cooldown(), "防御塔战斗状态不一致，索引 " + i);
+            check(a.branch()==b.branch() && a.cursed()==b.cursed()
+                    && a.commandTime()==b.commandTime() && a.commandCooldown()==b.commandCooldown()
+                    && java.util.Objects.equals(a.rally(),b.rally()), "进阶或集结信息不一致");
+        }
+    }
+
+    private static void compareGuards(Game live, Game restored) {
+        check(live.guards().size()==restored.guards().size(),"守卫人数不一致");
+        for (int i=0;i<live.guards().size();i++) {
+            Guard a=live.guards().get(i);
+            Guard b=restored.guards().get(i);
+            check(a.slot()==b.slot() && a.x()==b.x() && a.y()==b.y()
+                    && a.fighting()==b.fighting() && a.respawn()==b.respawn()
+                    && a.hp()==b.hp() && a.maxHp()==b.maxHp(),"守卫状态不一致");
         }
     }
 
@@ -156,6 +193,8 @@ public final class ReplayProbe {
                     && a.flip() == b.flip(), "敌人位置或类型不一致，索引 " + i);
             check(a.hp() == b.hp() && a.maxHp() == b.maxHp() && a.shielded() == b.shielded()
                     && a.slowed() == b.slowed() && a.frozen() == b.frozen(), "敌人状态不一致，索引 " + i);
+            check(a.blocked()==b.blocked() && a.inspired()==b.inspired()
+                    && a.burning()==b.burning() && a.silenced()==b.silenced(),"怪物光环或状态不一致");
         }
     }
 

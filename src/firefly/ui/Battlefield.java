@@ -49,6 +49,9 @@ final class Battlefield {
 
     private String defaultHint() {
         if(app.playback!=null) return "录像回放    操作会按原先的顺序自动执行，按 P 暂停，按 F 调速。";
+        if(app.rallying) return "调整集结点    点击绿线覆盖的道路，金圈预览警戒范围。右键取消。";
+        if(app.selected>=0 && game.tower(app.selected)!=null && game.tower(app.selected).type()==TowerType.CAMP)
+            return "兵营指挥    R  调整集结点      C  冲锋并治疗守卫      U  升级或进阶      飞行敌人和兽王不会被拦截";
         if(app.aiming) return "瞄准流星雨    左键点击敌群落点，右键取消。";
         if(app.blueprint!=null) return "已选 "+app.blueprint.title()+"    点击带加号的空位建造，右键取消。";
         if(app.selected>=0) return game.tower(app.selected)==null
@@ -57,7 +60,7 @@ final class Battlefield {
         if(game.phase()==Phase.READY && game.wave()==0) {
             return "先点地图上的加号，再选右侧植物。建好两座塔后，按空格迎敌。";
         }
-        return "空格  迎敌       1 至 4  选塔       Q  流星雨       E  霜之息       F  调速       P  暂停       右键  取消";
+        return "空格  迎敌       1 至 5  选塔       R  集结       C  冲锋       Q  流星雨       E  霜之息       F  调速       P  暂停       右键  取消";
     }
 
     private void header(Graphics2D g) {
@@ -79,7 +82,7 @@ final class Battlefield {
         label(g,"得分  "+game.score(),791,59,18,LIGHT);
         for(int i=0;i<game.relics().size();i++) {
             Relic item=game.relics().get(i);
-            int x=944+i*38;
+            int x=933+i*33;
             relic(g,item,x,45,33);
             if(ui.over(x-19,22,38,46)) hint=item.title()+"    "+item.description();
         }
@@ -98,6 +101,7 @@ final class Battlefield {
             ui.add(MAP_X,MAP_Y,1000,690,app::clickField);
             preview(m);
         }
+        for(Enemy e:game.enemies()) TacticalOverlay.aura(m,e,ui.x-MAP_X,ui.y-MAP_Y);
         for(int i=0;i<game.stage().slots().size();i++) {
             Point p=game.stage().slots().get(i);
             int x=(int)p.x(),y=(int)p.y();
@@ -110,7 +114,8 @@ final class Battlefield {
                     disk(m,x,y,43,alpha(GOLD,120));
                     glow(m,x,y,65,alpha(GOLD,135));
                 }
-                Art.tower(m,tower.type(),tower.level(),x,y-4,81,app.time,tower.flip());
+                Art.tower(m,tower.type(),tower.level(),x,y-4,81,app.time,tower.flip(),tower.branch());
+                if (tower.cursed()) TacticalOverlay.curse(m,x,y);
                 box(m,x-18,y+28,36,13,6,alpha(SKY,230),null);
                 for(int k=0;k<3;k++) {
                     disk(m,x-10+10*k,y+34.5,3.2,k<tower.level()?GOLD:EDGE);
@@ -118,6 +123,7 @@ final class Battlefield {
             }
         }
         for(Enemy e:game.enemies()) drawEnemy(m,e);
+        TacticalOverlay.soldiers(m,game,app.selected,app.time);
         for(Shot s:game.shots()) {
             Color color=ACCENT[s.type().ordinal()];
             double r=s.type()==TowerType.MORTAR?9:6;
@@ -145,10 +151,17 @@ final class Battlefield {
         int level=tower==null ? 1 : tower.level();
         if(tower==null && app.selected!=-1) {
             for(TowerType t:TowerType.values()) {
-                if(ui.over(1053,153+t.ordinal()*84,270,76)) type=t;
+                if(game.loadout().allows(t) && ui.over(1053,143+t.ordinal()*70,270,65)) type=t;
             }
         }
         if(type!=null) circle(g,point.x(),point.y(),game.range(type,level),ACCENT[type.ordinal()]);
+        if(type==TowerType.CAMP) {
+            if(tower!=null) TacticalOverlay.station(g,game,tower,app.rallying,ui.x-MAP_X,ui.y-MAP_Y);
+            else {
+                Point post=game.defaultRally(i);
+                if(post!=null) TacticalOverlay.flag(g,post,MINT);
+            }
+        }
     }
 
     private void circle(Graphics2D g,double x,double y,double r,Color tint) {
@@ -180,9 +193,10 @@ final class Battlefield {
         box(g,x-w/2-2,top-2,w+4,9,4,SKY,null);
         int fill=(int)Math.ceil(w*e.hp()/e.maxHp());
         box(g,x-w/2,top,fill,5,2,e.frozen()?ICE:boss?GOLD:ROSE,null);
-        if(Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
+        TacticalOverlay.statuses(g,e,x,y,w,top);
+        if(!app.rallying && Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
             hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
-                    "    "+e.type().description();
+                    "    "+e.type().description()+"    "+TacticalOverlay.effects(e);
         }
     }
 
@@ -203,29 +217,37 @@ final class Battlefield {
             right(g,left+" / "+n,1319,674,19,MINT);
             box(g,1056,703,263,11,5,SKY,null);
             if(n>0 && left>0) box(g,1056,703,263*left/n,11,5,MINT,null);
-            mid(g,"场上 "+game.enemies().size()+" 只     待出现 "+(n-game.spawned())+" 只",1188,744,16,MUTE);
+            mid(g,"场上 "+game.enemies().size()+"     待出现 "+(n-game.spawned())+(game.summoned()>0?"     已召唤 "+game.summoned():""),1188,744,16,MUTE);
         }
     }
 
     private void shop(Graphics2D g) {
-        label(g,app.selected>=0?"选择要种下的植物":"防御植物",1054,122,21,LIGHT);
-        if(app.selected<0) right(g,"1 — 4",1320,122,16,MUTE);
+        label(g,app.selected>=0?"选择建造":"出战阵容",1054,118,20,LIGHT);
+        right(g,"快捷键 1 至 5",1320,118,15,MUTE);
         for(TowerType t:TowerType.values()) {
-            int y=153+t.ordinal()*84;
-            boolean hot=live && ui.over(1053,y,270,76);
+            int index=t.ordinal(), y=143+index*70;
+            boolean allowed=game.loadout().allows(t);
+            boolean hot=live && ui.over(1053,y,270,65);
             boolean available=game.coins()>=t.cost();
-            Color tint=ACCENT[t.ordinal()];
-            boolean lit=app.blueprint==t || hot;
-            box(g,1053,y,270,76,13,lit?c(0x304E61):DEEP,lit?tint:EDGE);
-            Art.tower(g,t,1,1092,y+37,66,app.time,false);
-            label(g,t.title(),1133,y+23,18,tint);
-            coin(g,1254,y+24,10);
-            right(g,""+t.cost(),1308,y+24,17,available?GOLD:ROSE);
-            left(g,t.description(),1133,y+53,15,MUTE);
-            if(live) ui.add(1053,y,270,76,() -> app.pickType(t));
+            Color tint=ACCENT[index];
+            boolean lit=allowed && (app.blueprint==t || hot);
+            box(g,1053,y,270,65,13,lit?c(0x304E61):DEEP,lit?tint:EDGE);
+            Art.tower(g,t,1,1092,y+32,59,app.time,false);
+            label(g,t.title(),1131,y+19,18,allowed?tint:MUTE);
+            mid(g,Integer.toString(index+1),1066,y+15,12,MUTE);
+            if (!allowed) {
+                left(g,"本关不可携带",1131,y+45,15,MUTE);
+                box(g,1053,y,270,65,13,alpha(SKY,100),null);
+                continue;
+            }
+            coin(g,1252,y+20,9);
+            right(g,""+t.cost(),1308,y+20,17,available?GOLD:ROSE);
+            left(g,t.description(),1131,y+46,15,MUTE);
+            if(live) ui.add(1053,y,270,65,() -> app.pickType(t));
             if(hot) {
-                hint=t.title()+"    伤害 "+number(game.damage(t,1))+"    射程 "+number(game.range(t,1))+
-                        "    每 "+number(game.interval(t,1)/30.0)+" 秒攻击一次";
+                hint=t.title()+"    "+(t.magic()?"魔法":"物理")+"伤害 "+number(game.damage(t,1))+
+                        "    "+(t==TowerType.CAMP?"部署距离 ":"射程 ")+number(game.range(t,1))+
+                        "    每 "+number(game.interval(t,1)/30.0)+" 秒攻击一次    "+t.description();
             }
         }
     }
@@ -233,16 +255,36 @@ final class Battlefield {
     private void manage(Graphics2D g,Tower tower) {
         TowerType t=tower.type();
         int level=tower.level();
-        Art.tower(g,t,level,1097,154,85,app.time,false);
-        label(g,t.title(),1150,133,22,ACCENT[t.ordinal()]);
+        Art.tower(g,t,level,1097,154,85,app.time,false,tower.branch());
+        label(g,tower.branch()==null?t.title():tower.branch().title(),1150,133,22,ACCENT[t.ordinal()]);
         label(g,"等级 "+level+"     击退 "+tower.kills(),1150,173,16,MUTE);
         ui.button(g,1282,108,40,37,"×",false,app::clearSelection);
         int next=Math.min(3,level+1);
-        String[] names={"伤害","射程","攻击间隔"};
-        for(int i=0;i<3;i++) {
-            int y=228+32*i;
-            left(g,names[i],1059,y,17,MUTE);
-            right(g,stat(t,level,i)+(level<3?"   →   "+stat(t,next,i):""),1317,y,17,LIGHT);
+        boolean camp=t==TowerType.CAMP;
+        if (camp) {
+            var guards=game.guards().stream().filter(s -> s.slot()==tower.slot()).toList();
+            int col=0;
+            for (Guard soldier:guards) {
+                int x=1095+col++*91;
+                String hp=soldier.alive()?(int)Math.ceil(soldier.hp())+"/"+(int)soldier.maxHp() :
+                        (soldier.respawn()+29)/30+"秒重整";
+                mid(g,hp,x,214,15,soldier.alive()?MINT:ROSE);
+            }
+            left(g,"单兵伤害 "+number(game.damage(t,level))+"    警戒 "+Game.guardRange(tower.branch()),1059,244,16,MUTE);
+            ui.button(g,1054,268,124,40,app.rallying?"取消集结":"集结 R",app.rallying,app::rally);
+            String status=tower.commandTime()>0?"冲锋中":tower.commandCooldown()>0?
+                    "冷却 "+((tower.commandCooldown()+29)/30)+"s":"冲锋 C";
+            ui.button(g,1188,268,134,40,status,game.phase()==Phase.ACTIVE && tower.commandCooldown()==0,app::command);
+            if(ui.over(1188,268,134,40)) hint="冲锋    恢复存活守卫 40% 生命，攻速翻倍、移速提升 50%，持续 4 秒。每座兵营单独冷却 16 秒。";
+        } else {
+            String[] names={"伤害","射程","攻击间隔"};
+            for(int i=0;i<3;i++) {
+                int y=218+30*i;
+                left(g,names[i],1059,y,17,MUTE);
+                right(g,stat(t,level,i)+(level<3?"   →   "+stat(t,next,i):""),1317,y,17,LIGHT);
+            }
+            String status=tower.cursed()?"受到诅咒，攻击间隔增加 50%":tower.branch()!=null?tower.branch().description():t.description();
+            mid(g,status,1187,304,14,tower.cursed()?ROSE:ACCENT[t.ordinal()]);
         }
         ui.button(g,1054,323,268,48,"目标    "+tower.target().title()+"    ›",false,() -> {
             int mode=(tower.target().ordinal()+1)%Target.values().length;
@@ -250,8 +292,8 @@ final class Battlefield {
         });
         int cost=t.upgrade(level);
         boolean can=level<3 && game.coins()>=cost;
-        ui.button(g,1054,386,268,49,level==3?"已满级":"升级    "+cost+" 金币",true,
-                can?() -> app.order(Op.UPGRADE,tower.slot(),0):null);
+        String title=level==3?"已完成进阶":(level==2?"选择进阶    ":"升级    ")+cost+" 金币";
+        ui.button(g,1054,386,268,49,title,can,level<3?app::improve:null);
         ui.button(g,1054,450,268,36,"出售    +"+tower.refund()+" 金币",false,
                 () -> app.dialog=Dialog.SELL);
     }
@@ -299,10 +341,10 @@ final class Battlefield {
         box(g,1053,641,270,49,12,DEEP,hot?GOLD:EDGE);
         label(g,"侦察 "+count,1063,666,16,GOLD);
         ui.add(1053,641,270,49,app::scout);
-        int x=1302-(forecast.size()-1)*32;
+        int x=1302-(forecast.size()-1)*25;
         for(EnemyType t:forecast.keySet()) {
-            Art.enemy(g,t,x,666,36,app.time,true);
-            x+=32;
+            Art.enemy(g,t,x,666,forecast.size()>5?31:36,app.time,true);
+            x+=25;
         }
         if(ui.over(1050,641,274,49)) {
             hint="点击查看建塔建议    "+forecast.entrySet().stream()
@@ -337,8 +379,11 @@ final class Battlefield {
         mid(g,"得分 "+game.score()+"      击退 "+game.kills()+"      生命 "+game.lives()+
                 "      用时 "+clock(game.tick()),680,423,20,MINT);
         String note=app.earned.isEmpty() ? (win?"守夜成功，森林又迎来了一次日出。":"试试在弯道内侧布塔，用霜之息留住敌群。")
-                : "新勋章    "+app.earned.stream().map(Badge::title).collect(Collectors.joining("   "));
-        mid(g,note,680,483,17,MUTE);
+                : "新勋章    "+app.earned.stream().sorted().map(Badge::title).collect(Collectors.joining("   "));
+        mid(g,note,680,474,17,MUTE);
+        String unlocks=app.earned.stream().sorted().map(Badge::unlock).filter(t -> !t.isEmpty())
+                .collect(Collectors.joining("    "));
+        if(!unlocks.isEmpty()) mid(g,unlocks,680,512,17,GOLD);
         ui.button(g,399,554,174,53,"主菜单",false,app::returnHome);
         ui.button(g,593,554,174,53,"观看回放",false,app::replay);
         ui.button(g,787,554,174,53,win || replay ? "选择林地":"再试一次",true,

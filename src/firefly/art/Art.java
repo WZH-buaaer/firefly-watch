@@ -1,5 +1,6 @@
 package firefly.art;
 
+import firefly.data.Branch;
 import firefly.data.EnemyType;
 import firefly.data.Stage;
 import firefly.data.TowerType;
@@ -17,6 +18,7 @@ public final class Art {
 
     // 逻辑宽度为 100，四周多留少量空间给描边与光晕。
     private record Frame(Enum<?> type, int variant, int pixels) { }
+    private enum Actor { SENTINEL, SHIELD, HUNTER }
     private static final ConcurrentHashMap<Frame, BufferedImage> SPRITES = new ConcurrentHashMap<>();
 
     public static BufferedImage field(Stage stage) {
@@ -64,17 +66,37 @@ public final class Art {
 
     public static void tower(Graphics2D g, TowerType type, int level, int x, int y,
                              double size, double time, boolean flip) {
-        BufferedImage image = SPRITES.computeIfAbsent(new Frame(type, level, pixels(g, size)),
-                key -> raster(key.pixels(), p -> Guardians.draw(p, type, level)));
-        double sway = Math.sin(time * 3.4 + type.ordinal() * 1.7);
+        tower(g, type, level, x, y, size, time, flip, null);
+    }
+
+    /** 以进阶枚举作为缓存键，保证同一座塔的两个三级造型不会相互覆盖。 */
+    public static void tower(Graphics2D g, TowerType type, int level, int x, int y,
+                             double size, double time, boolean flip, Branch branch) {
+        Enum<?> identity = branch == null ? type : branch;
+        BufferedImage image = SPRITES.computeIfAbsent(new Frame(identity, level, pixels(g, size)),
+                key -> raster(key.pixels(), p -> Guardians.draw(p, type, level, branch)));
+        double sway = type == TowerType.CAMP ? 0 : Math.sin(time * 3.4 + type.ordinal() * 1.7);
         show(g, image, x, y + sway * size * .015, size, flip);
+    }
+
+    /** 步兵挥剑、盾兵举盾、猎手拉弓。姿态只有五帧，不会用时间戳生成新缓存。 */
+    public static void guard(Graphics2D g, int x, int y, double size,
+                             double time, boolean fighting, Branch branch) {
+        Actor actor = branch == Branch.SHIELD ? Actor.SHIELD :
+                branch == Branch.HUNTER ? Actor.HUNTER : Actor.SENTINEL;
+        double beat = Math.sin(time * (fighting ? 11 : 5) + x * .035);
+        int frame = fighting ? 3 + (int) Math.round(2 * beat) : 0;
+        BufferedImage image = SPRITES.computeIfAbsent(new Frame(actor, frame, pixels(g, size)),
+                key -> raster(key.pixels(), p -> WatchPost.guard(p, branch, frame)));
+        show(g, image, x, y + size * .035 * beat, size, false);
     }
 
     public static void enemy(Graphics2D g, EnemyType type, int x, int y, double size,
                              double time, boolean flip) {
         boolean flyer = type == EnemyType.MOTH || type == EnemyType.BAT;
+        boolean moving = flyer || type == EnemyType.DRUM || type == EnemyType.WISP;
         double cycle = time * (flyer ? 13 : type == EnemyType.BOSS ? 4 : 7);
-        int wing = flyer ? (int) Math.round(2 * Math.cos(cycle)) : 0;
+        int wing = moving ? (int) Math.round(2 * Math.cos(cycle)) : 0;
         BufferedImage image = SPRITES.computeIfAbsent(new Frame(type, wing, pixels(g, size)),
                 key -> raster(key.pixels(), p -> Intruders.draw(p, type, wing)));
         double lift = size * (flyer ? .055 : .04) * Math.sin(cycle);

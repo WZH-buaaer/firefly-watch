@@ -27,7 +27,7 @@ public final class BoundaryTest {
     }
 
     private static void scout() {
-        for(int id=1;id<=3;id++) {
+        for(int id=1;id<=Atlas.size();id++) {
             Session session=new Session(Atlas.stage(id),Difficulty.NORMAL,356);
             while(session.game().coins()>=70) {
                 Recording before=session.snapshot();
@@ -35,6 +35,7 @@ public final class BoundaryTest {
                 require(before.equals(session.snapshot()));
                 var proposal=analysis.proposal().orElseThrow();
                 require(proposal.reach()>0);
+                require(session.game().loadout().allows(proposal.type()));
                 require(session.submit(BUILD,proposal.slot(),proposal.type().ordinal()));
                 require(!session.submit(BUILD,proposal.slot(),proposal.type().ordinal()));
             }
@@ -54,25 +55,39 @@ public final class BoundaryTest {
             require(session.submit(BUILD,0,0));
             book.checkpoint(session.snapshot());
             disk.save(book);
-            byte[] damaged=Files.readAllBytes(path.resolve("watch.dat"));
+            byte[] damaged=Files.readAllBytes(path.resolve(Archive.FILE));
             damaged[damaged.length-1]^=1;
-            Files.write(path.resolve("watch.dat"),damaged);
+            Files.write(path.resolve(Archive.FILE),damaged);
             Archive recovery=new Archive(path);
             require(recovery.load().current().equals(initial));
             require(!recovery.warning().isEmpty());
-            Files.write(path.resolve("watch.bak"),new byte[]{42});
+            Files.write(path.resolve(Archive.BACKUP),new byte[]{42});
             require(new Archive(path).load().current()==null);
         } finally {
-            Files.deleteIfExists(path.resolve("watch.dat"));
-            Files.deleteIfExists(path.resolve("watch.bak"));
+            Files.deleteIfExists(path.resolve(Archive.FILE));
+            Files.deleteIfExists(path.resolve(Archive.BACKUP));
             Files.delete(path);
         }
+    }
+
+    private static void orderCapacity() {
+        Session session = new Session(Atlas.stage(1),Difficulty.NORMAL,520);
+        require(session.submit(BUILD,0,TowerType.BUD.ordinal()));
+        int remaining = Recording.MAX_ORDERS-session.game().stage().waves()*2-1;
+        for (int i=0; i<remaining; i++) {
+            require(session.submit(TARGET,0,i%2==0?1:0));
+        }
+        require(!session.submit(TARGET,0,2));
+        require(session.submit(START,0,0));
+        require(new Playback(session.snapshot()).fastForward().wave()==1);
     }
 
     public static void main(String[] args) throws Exception {
         coverage();
         scout();
         damagedArchive();
+        orderCapacity();
+        ProgressTest.main(args);
         System.out.println("BoundaryTest passed: coverage, advice, corrupted files and backup");
     }
 }

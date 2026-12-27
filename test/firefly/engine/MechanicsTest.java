@@ -33,6 +33,7 @@ public final class MechanicsTest {
         testRelics();
         testDefeat();
         System.out.println("MechanicsTest passed: " + assertions + " checks");
+        TacticsTest.main(args);
     }
 
     private static void check(boolean result, String detail) {
@@ -204,7 +205,8 @@ public final class MechanicsTest {
         check(!game.build(1, TowerType.BUD), "无效塔座");
         check(game.build(0, TowerType.BUD), "建塔成功");
         check(!game.build(0, TowerType.FROST), "同一位置不能覆盖");
-        check(game.upgrade(0) && game.upgrade(0), "两次升级");
+        check(game.upgrade(0) && !game.upgrade(0) && game.specialize(0, firefly.data.Branch.RANGER),
+                "二级后需显式进阶");
         check(!game.upgrade(0), "满级拒绝升级");
         int spent = 500 - game.coins();
         check(game.tower(0).refund() == spent * 7 / 10, "按总投入计算退款");
