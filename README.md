@@ -1,8 +1,10 @@
-# 萤火守夜人 2.0.0
+# 萤火守夜人 2.0.1
 
 在四片林地布置防御塔，派守卫截住地面敌人，守住通往灯屋的小路。游戏有 36 波敌人、5 种塔、10 条进阶路线和 9 类怪物，可离线游玩。
 
-[下载 2.0.0](https://github.com/WZH-buaaer/firefly-watch/releases/tag/v2.0.0) · [版本记录](CHANGELOG.md) · [课程设计报告](docs/萤火守夜人-v2.0-课程设计报告.docx) · [演示与答辩提纲](docs/演示与答辩提纲.md)
+[下载完整项目 ZIP](https://github.com/WZH-buaaer/firefly-watch/releases/download/v2.0.1/firefly-watch-2.0.1.zip) · [单独下载游戏 JAR](https://github.com/WZH-buaaer/firefly-watch/releases/download/v2.0.1/Firewatch.jar) · [发行页](https://github.com/WZH-buaaer/firefly-watch/releases/tag/v2.0.1)
+
+[课程设计报告](docs/萤火守夜人-v2.0-课程设计报告.docx) · [演示与答辩提纲](docs/演示与答辩提纲.md) · [版本记录](CHANGELOG.md)
 
 ![紫雾沼泽实战画面](docs/实战画面.png)
 
