@@ -2,20 +2,24 @@ package firefly.engine;
 
 import firefly.data.Branch;
 import firefly.data.Difficulty;
+import firefly.data.EnemyType;
 import firefly.data.Loadout;
 import firefly.data.Point;
 import firefly.data.Relic;
 import firefly.data.Spawn;
 import firefly.data.Stage;
+import firefly.data.Talent;
 import firefly.data.TowerType;
 import firefly.data.Waves;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 
 import static firefly.engine.Fx.Kind;
 
@@ -37,6 +41,8 @@ public final class Game {
     private final Combat combat;
     private final Random relicRandom;
     private final ArrayDeque<Fx> effects = new ArrayDeque<>();
+    private final EnumSet<EnemyType> encounters = EnumSet.noneOf(EnemyType.class);
+    private final Set<EnemyType> encounterView = Collections.unmodifiableSet(encounters);
 
     // 保持建塔顺序作为攻击的固定顺序，避免容器的迭代次序影响回放。
     private final List<Tower> towers = new ArrayList<>();
@@ -148,6 +154,12 @@ public final class Game {
     /** 召唤物直接加入场上队列，不能改变时间表的读取游标 spawned。 */
     void onSummon(int count) {
         summoned += count;
+        if (count > 0) encounters.add(EnemyType.WISP);
+    }
+
+    /** 当局实际出场过的种类，包括出生帧即被消灭的单位，不含仅在侦察中预览的敌人。 */
+    public Set<EnemyType> encountered() {
+        return encounterView;
     }
 
     public int cooldown(Skill skill) {
@@ -266,6 +278,21 @@ public final class Game {
         return true;
     }
 
+    /** 购买任一三级专长，不消耗另一项的名额。拒绝时不扣款、不增员、不产生事件。 */
+    public boolean train(int slot, int index) {
+        Tower tower = tower(slot);
+        if (!canManageTowers() || tower == null || tower.level() != Tower.MAX_LEVEL
+                || tower.branch() == null || index < 0 || index >= 2) return false;
+        Talent talent = Talent.of(tower.branch(), index);
+        int price = talent.cost(tower.rank(index));
+        if (price == 0 || price > coins) return false;
+        coins -= price;
+        tower.train(index, price);
+        if (talent == Talent.RECRUIT) barracks.reinforce(tower);
+        emit(Fx.area(Kind.BUILD, tower.center().x(), tower.center().y(), 54));
+        return true;
+    }
+
     public Point rallyPoint(int slot, int x, int y) {
         Tower tower = tower(slot);
         if (!canManageTowers() || tower == null || tower.type() != TowerType.CAMP ||
@@ -365,8 +392,9 @@ public final class Game {
             }
         }
         while (spawned < plan.size() && plan.get(spawned).tick() <= waveTick) {
-            combat.spawn(plan.get(spawned));
-            spawned++;
+            Spawn event = plan.get(spawned++);
+            encounters.add(event.type());
+            combat.spawn(event);
         }
         combat.advance();
         waveTick++;

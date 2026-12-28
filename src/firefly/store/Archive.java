@@ -2,6 +2,7 @@ package firefly.store;
 
 import firefly.data.Difficulty;
 import firefly.data.Atlas;
+import firefly.data.EnemyType;
 import firefly.engine.Phase;
 import firefly.play.Order;
 import firefly.play.Recording;
@@ -17,12 +18,13 @@ import static java.nio.file.StandardCopyOption.*;
  */
 public final class Archive {
     private static final int MAGIC = 0x464C5931; // FLY1
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
+    private static final int V2 = 2;
     private static final int LEGACY = 1;
     private static final int OLD_MAPS = 3;
     private static final int OLD_BADGES = 6;
-    public static final String FILE = "watch-v2.dat";
-    public static final String BACKUP = "watch-v2.bak";
+    public static final String FILE = "watch-v3.dat";
+    public static final String BACKUP = "watch-v3.bak";
     private static final int MAX_BYTES = 1_000_000;
     private final Path file;
     private final Path backup;
@@ -62,17 +64,21 @@ public final class Archive {
     }
 
     /**
-     * 旧版没有进阶、辅助怪或兵营，旧操作在新版规则下会产生另一场战斗。
-     * 首次运行只迁移成绩、勋章与静音偏好。旧文件保持原样，可用旧版本继续游玩。
-     * 一旦出现新版文件，就算损坏也不静默覆盖成更早的旧档案。
+     * 只在没有 V3 主档和备份时导入。V2 没有专长指令，零专长的战斗规则不变，
+     * 因此保留断点和录像。V1 仍只迁移战绩、勋章和声音设置。原文件均保留。
      */
     private Logbook importLegacy() {
-        for (String name : List.of("watch.dat", "watch.bak")) {
+        boolean v2 = Files.exists(file.resolveSibling("watch-v2.dat"))
+                || Files.exists(file.resolveSibling("watch-v2.bak"));
+        List<String> candidates = v2 ? List.of("watch-v2.dat", "watch-v2.bak")
+                : List.of("watch.dat", "watch.bak");
+        for (String name : candidates) {
             Path candidate = file.resolveSibling(name);
             if (!Files.isRegularFile(candidate)) continue;
             try {
-                Logbook profile = read(candidate, LEGACY);
-                warning = "已继承旧版战绩和勋章，原进度与录像留在旧档案";
+                Logbook profile = read(candidate, v2 ? V2 : LEGACY);
+                warning = v2 ? "已继承 2.0 战绩、断点与录像，保留原档案"
+                        : "已继承旧版战绩和勋章，原进度与录像留在旧档案";
                 return profile;
             } catch (IOException | RuntimeException ex) {
                 warning = "旧版档案损坏，已保留原文件并新建档案";
@@ -127,6 +133,14 @@ public final class Archive {
             }
             writeRecording(out, book.current());
             writeRecording(out, book.last());
+            out.writeBoolean(book.tutorialDone());
+            out.writeBoolean(book.tips());
+            out.writeByte(book.soundVolume());
+            out.writeByte(book.musicVolume());
+            // 用枚举名记录已经遇到的怪物，新增怪物不会改变已有收集记录。
+            Set<EnemyType> known = book.discoveries();
+            out.writeInt(known.size());
+            for (EnemyType type : known) out.writeUTF(type.name());
             CRC32 check = new CRC32();
             check.update(bytes.toByteArray());
             out.writeLong(check.getValue());
@@ -199,6 +213,23 @@ public final class Archive {
                 book.checkpoint(current);
             }
             book.restore(rounds, wins, kills, legacy ? null : last, awards);
+            if (expectedVersion == VERSION) {
+                book.tutorialDone(in.readBoolean());
+                book.tips(in.readBoolean());
+                book.soundVolume(in.readUnsignedByte());
+                book.musicVolume(in.readUnsignedByte());
+                int count = in.readInt();
+                if (count < 0 || count > EnemyType.values().length) {
+                    throw new IOException("怪物图鉴数量异常");
+                }
+                for (int i = 0; i < count; i++) {
+                    if (!book.discover(EnemyType.valueOf(in.readUTF()))) {
+                        throw new IOException("怪物图鉴记录重复");
+                    }
+                }
+            } else {
+                book.tutorialDone(rounds > 0 || current != null);
+            }
             if (in.available() != 0) {
                 throw new IOException("存档包含额外数据");
             }

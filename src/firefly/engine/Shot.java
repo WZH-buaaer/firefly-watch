@@ -12,6 +12,8 @@ public final class Shot {
     private final Enemy target;
     private final int level;
     private final Branch branch;
+    private final int primary;
+    private final int secondary;
     private final boolean freezing;
     private final double damage;
     private final double speed;
@@ -23,6 +25,8 @@ public final class Shot {
         this.target = target;
         this.level = owner.level();
         this.branch = owner.branch();
+        this.primary = owner.rank(0);
+        this.secondary = owner.rank(1);
         this.freezing = owner.freezingShot();
         this.damage = damage;
         this.x = owner.center().x();
@@ -45,6 +49,14 @@ public final class Shot {
 
     boolean freezing() {
         return freezing;
+    }
+
+    int primary() {
+        return primary;
+    }
+
+    int secondary() {
+        return secondary;
     }
 
     public double x() {

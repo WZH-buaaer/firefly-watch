@@ -2,6 +2,7 @@ package firefly.play;
 
 import firefly.data.Atlas;
 import firefly.data.Loadout;
+import firefly.data.Stage;
 import firefly.engine.Game;
 import firefly.engine.Phase;
 
@@ -9,19 +10,36 @@ import firefly.engine.Phase;
 public final class Playback {
     private final Recording source;
     private final Game game;
+    private final int orderCount;
     private int cursor;
 
     public Playback(Recording source) {
+        this(source, Atlas.stage(source.map()), source.orders().size());
+    }
+
+    private Playback(Recording source, Stage stage, int orderCount) {
         this.source = source;
+        this.orderCount = orderCount;
         // 只使用当时已获得的权限，回看录像不会受本次结算后点亮的勋章影响。
         Loadout loadout = new Loadout(source.map(), source.unlockMask());
-        game = new Game(Atlas.stage(source.map()), source.difficulty(), source.seed(), loadout);
+        game = new Game(stage, source.difficulty(), source.seed(), loadout);
         applyPending();
+    }
+
+    /** 与正常快进共用操作顺序，只截断最后一次布阵。撤销可能改变金币，不能沿用末帧的余额。 */
+    static Game beforeLastOrder(Recording source, Stage stage) {
+        Game restored = new Playback(source, stage, source.orders().size() - 1).fastForward();
+        if (restored.phase() != Phase.READY || restored.wave() != source.wave()
+                || restored.lives() != source.lives() || restored.kills() != source.kills()
+                || restored.score() != source.score()) {
+            throw new IllegalStateException("撤销不能改变已结算的战斗");
+        }
+        return restored;
     }
 
     private void applyPending() {
         // READY 和 CHOICE 不消耗时间。在此执行完同一时刻的所有操作，才可走下一帧。
-        while (cursor < source.orders().size()) {
+        while (cursor < orderCount) {
             Order next = source.orders().get(cursor);
             if (next.tick() > game.tick()) {
                 break;
@@ -31,7 +49,8 @@ public final class Playback {
             }
             cursor++;
         }
-        if (complete() && (cursor != source.orders().size() || !source.agreesWith(game))) {
+        if (complete() && (cursor != orderCount ||
+                (orderCount == source.orders().size() && !source.agreesWith(game)))) {
             throw new IllegalArgumentException("复演结果与记录不一致");
         }
         if (!complete() && game.phase() != Phase.ACTIVE) {

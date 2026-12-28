@@ -4,12 +4,13 @@ import firefly.data.Difficulty;
 import firefly.data.Loadout;
 import firefly.data.Stage;
 import firefly.engine.Game;
+import firefly.engine.Phase;
 import java.util.ArrayList;
 import java.util.List;
 
 /** 所有改变战局的输入经由本类提交，播放速度、选中状态等仅属于界面。 */
 public final class Session {
-    private final Game game;
+    private Game game;
     private final List<Order> history = new ArrayList<>();
 
     public Session(Stage stage, Difficulty difficulty, long seed) {
@@ -44,6 +45,29 @@ public final class Session {
             return false;
         }
         history.add(order);
+        return true;
+    }
+
+    /** 备战期间时钟不走。只撤销本帧末尾的布阵命令，不能退回战斗或重选遗物。 */
+    public boolean canUndo() {
+        if (game.phase() != Phase.READY || history.isEmpty()) return false;
+        Order last = history.get(history.size() - 1);
+        if (last.tick() != game.tick()) return false;
+        return switch (last.op()) {
+            case BUILD, UPGRADE, SPECIALIZE, TRAIN, RALLY, SELL, TARGET -> true;
+            case START, CHOOSE, FREEZE, NOVA, COMMAND -> false;
+        };
+    }
+
+    /**
+     * 用提交前的操作序列重建本局，因而能精确恢复已售塔、原有集结点和士兵。
+     * 成功才移除最后一条操作，结算勋章和后续录像也只会看到保留的历史。
+     */
+    public boolean undo() {
+        if (!canUndo()) return false;
+        Game restored = Playback.beforeLastOrder(snapshot(), game.stage());
+        history.remove(history.size() - 1);
+        game = restored;
         return true;
     }
 

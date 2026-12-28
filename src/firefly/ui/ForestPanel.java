@@ -27,8 +27,14 @@ import static firefly.play.Order.Op;
 public final class ForestPanel extends JPanel implements AutoCloseable {
     private static final long serialVersionUID = 1L;
     enum Screen { HOME, MAPS, GUIDE, LOG, PLAY }
-    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE }
+    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE, TRAIN, SETTINGS, DETAIL, CATALOG }
 
+    Dialog detailReturn = Dialog.NONE;
+    Branch catalog;
+    EnemyType inspectType;
+    Enemy inspectEnemy;
+    final FirstWatch lessons = new FirstWatch(this);
+    final Preferences settings = new Preferences(this);
     final Controls controls = new Controls();
     final Landscape scene = new Landscape();
     final Logbook book;
@@ -66,6 +72,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         archive = new Archive(saves);
         book = archive.load();
         musicEnabled = book.music();
+        score.volume(book.musicVolume());
+        audio.volume(book.soundVolume());
         if (!archive.warning().isEmpty()) notice(archive.warning());
         setBackground(SKY);
         setPreferredSize(new Dimension(W,H));
@@ -82,14 +90,29 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
                 }
                 repaint();
             }
-            @Override public void mouseDragged(MouseEvent e) { locateMouse(e); }
+            @Override public void mouseDragged(MouseEvent e) {
+                locateMouse(e);
+                settings.drag();
+            }
+            @Override public void mouseReleased(MouseEvent e) { settings.release(); }
             @Override public void mouseMoved(MouseEvent e) { locateMouse(e); }
             @Override public void mouseExited(MouseEvent e) { controls.x = controls.y = -1; }
         };
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
+        Set<Integer> down = new java.util.HashSet<>();
         addKeyListener(new KeyAdapter() {
-            @Override public void keyPressed(KeyEvent e) { handleKey(e.getKeyCode()); }
+            @Override public void keyPressed(KeyEvent e) {
+                if (down.add(e.getKeyCode())) handleKey(e.getKeyCode());
+            }
+            @Override public void keyReleased(KeyEvent e) { down.remove(e.getKeyCode()); }
+        });
+        // 切换窗口时系统可能吞掉松键事件，不因此暂停战斗。
+        addFocusListener(new FocusAdapter() {
+            @Override public void focusLost(FocusEvent e) {
+                down.clear();
+                settings.release();
+            }
         });
         clock = new Timer(16, e -> {
             long now = System.nanoTime();
@@ -192,6 +215,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     private void resetBattle() {
         go(Screen.PLAY);
         speed = 1;
+        lessons.reset();
         earned = Set.of();
         pending = 0;
         effects.clear();
@@ -204,11 +228,12 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void cue(Cue cue) {
-        if (book.sound() && !GraphicsEnvironment.isHeadless()) audio.play(cue);
+        if (book.sound() && book.soundVolume()>0 && !GraphicsEnvironment.isHeadless()) audio.play(cue);
     }
 
     void toggleSound() {
         book.sound(!book.sound());
+        if(book.sound() && book.soundVolume()==0) adjustVolume(false,50);
         cue(Cue.CLICK);
         writeBook();
     }
@@ -216,6 +241,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     void toggleMusic() {
         musicEnabled = !musicEnabled;
         book.music(musicEnabled);
+        if(musicEnabled && book.musicVolume()==0) adjustVolume(true,50);
         writeBook();
         if (!GraphicsEnvironment.isHeadless()) score.setEnabled(musicEnabled);
         notice(musicEnabled ? "已打开背景音乐" : "已关闭背景音乐");
@@ -225,7 +251,21 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         return score.unavailable() ? "音轨不可用" : musicEnabled ? "音乐 开" : "音乐 关";
     }
 
-    private boolean writeBook() {
+    void adjustVolume(boolean music, int volume) {
+        if(music) {
+            book.musicVolume(volume);
+            book.music(volume>0);
+            musicEnabled=book.music();
+            score.volume(volume);
+            if(!GraphicsEnvironment.isHeadless()) score.setEnabled(musicEnabled);
+        } else {
+            book.soundVolume(volume);
+            book.sound(volume>0);
+            audio.volume(volume);
+        }
+    }
+
+    boolean writeBook() {
         try {
             archive.save(book);
             return true;
@@ -276,6 +316,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         time += dt;
         if (screen != Screen.PLAY || dialog != Dialog.NONE) return;
         effects.update(dt);
+        if (playback==null) lessons.advance(dt);
         if (game.phase() != Phase.ACTIVE) return;
         pending += dt * Game.TICKS_PER_SECOND * speed;
         while (pending + 1e-9 >= 1 && game.phase() == Phase.ACTIVE) {
@@ -301,6 +342,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     private void afterChange(Phase old) {
+        lessons.record(old);
         var events = game.drainEffects();
         if (events.stream().anyMatch(e -> e.kind() == Fx.Kind.LEAK)) cue(Cue.LEAK);
         effects.add(events);
@@ -330,7 +372,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         Phase phase = game.phase();
         if (!session.submit(op,p,q)) return false;
         cue(switch (op) {
-            case BUILD, UPGRADE, CHOOSE, SPECIALIZE, RALLY -> Cue.BUILD;
+            case BUILD, UPGRADE, CHOOSE, SPECIALIZE, TRAIN, RALLY -> Cue.BUILD;
             case START -> Cue.START;
             case NOVA, FREEZE, COMMAND -> Cue.SKILL;
             default -> Cue.CLICK;
@@ -392,6 +434,21 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         }
         int slot = slotAt(x,y);
         if (slot == -1) {
+            if (blueprint==null && game.phase()==Phase.ACTIVE) {
+                Enemy nearest=null;
+                double best=Double.POSITIVE_INFINITY;
+                for (Enemy e : game.enemies()) {
+                    double d=Math.hypot(x-e.x(),y-e.y());
+                    if (d <= (e.type()==EnemyType.BOSS ? 43 : 27) && d<=best) {
+                        nearest=e;
+                        best=d;
+                    }
+                }
+                if(nearest!=null) {
+                    inspect(nearest.type(),nearest);
+                    return;
+                }
+            }
             clearSelection();
         } else if (blueprint != null && game.tower(slot) == null) {
             if (order(Op.BUILD, slot, blueprint.ordinal())) clearSelection();
@@ -429,7 +486,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             dialog=Dialog.SPECIALIZE;
             controls.reset();
         } else if (tower.level()==3) {
-            notice("本塔已完成进阶");
+            dialog=Dialog.TRAIN;
+            controls.reset();
         } else if (!order(Op.UPGRADE,selected,0)) notice("升级需要 "+tower.type().upgrade(1)+" 枚金币");
     }
 
@@ -441,9 +499,64 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         }
         if (order(Op.SPECIALIZE,selected,branch.ordinal())) {
             dialog=Dialog.NONE;
-            notice("进阶成功    "+branch.title());
+            notice(branch.title()+"已进阶，按 U 可提升两项专长");
             checkpoint();
         } else notice("金币还不够，可稍后再来");
+    }
+
+    void showTalents(Branch branch) {
+        catalog=branch;
+        dialog=Dialog.CATALOG;
+        controls.reset();
+    }
+
+    void train(int index) {
+        if(dialog!=Dialog.TRAIN || playback!=null || index<0 || index>1) return;
+        Tower tower=game.tower(selected);
+        if(tower==null || tower.branch()==null) return;
+        Talent talent=Talent.of(tower.branch(),index);
+        int rank=tower.rank(index);
+        if (rank==talent.maxRank()) {notice("此项专长已满级"); return;}
+        if (game.coins()<talent.cost(rank)) {
+            notice("还差 "+(talent.cost(rank)-game.coins())+" 金币");
+        } else if (order(Op.TRAIN,selected,index)) {
+            notice(talent.title()+"    "+talent.effect(tower.rank(index)));
+            checkpoint();
+        } else notice("暂时无法训练专长");
+    }
+
+    void inspect(EnemyType type,Enemy enemy) {
+        if(dialog==Dialog.DETAIL) return;
+        inspectType=type;
+        inspectEnemy=enemy;
+        detailReturn=dialog;
+        dialog=Dialog.DETAIL;
+        controls.reset();
+    }
+
+    void closeDetail() {
+        dialog=detailReturn;
+        inspectEnemy=null;
+        inspectType=null;
+        controls.reset();
+    }
+
+    boolean canUndo() {
+        return session!=null && game.phase()==Phase.READY && session.canUndo();
+    }
+
+    void undo() {
+        if (!canUndo() || !session.undo()) {
+            notice("仅可撤销本次备战的操作");
+            return;
+        }
+        game=session.game();
+        dialog=Dialog.NONE;
+        clearSelection();
+        effects.clear();
+        controls.reset();
+        cue(Cue.CLICK);
+        if (checkpoint()) notice("已撤销上一步，可继续按 Z");
     }
 
     /** 多个兵营独立冷却。未选中时，优先定位到可号令的兵营。 */
@@ -486,6 +599,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void scout() {
         if (game.phase()==Phase.READY && playback==null) {
+            lessons.scouted();
             scout = new Scout(game);
             dialog = Dialog.SCOUT;
         }
@@ -494,7 +608,9 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     void handleKey(int key) {
         controls.reset();
         if (key == KeyEvent.VK_ESCAPE) {
-            if (dialog != Dialog.NONE) {
+            if (dialog==Dialog.DETAIL) closeDetail();
+            else if (dialog==Dialog.SETTINGS) settings.close();
+            else if (dialog != Dialog.NONE) {
                 dialog = dialog == Dialog.RESTART ? Dialog.PAUSE : Dialog.NONE;
             } else if (screen == Screen.GUIDE) leaveGuide();
             else if (screen != Screen.PLAY) go(Screen.HOME);
@@ -504,6 +620,12 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             return;
         }
         if (dialog != Dialog.NONE) {
+            if (dialog==Dialog.TRAIN) {
+                if (key==KeyEvent.VK_1 || key==KeyEvent.VK_2) train(key-KeyEvent.VK_1);
+                if (key==KeyEvent.VK_U) dialog=Dialog.NONE;
+                if (key==KeyEvent.VK_Z) undo();
+                return;
+            }
             if (dialog==Dialog.SPECIALIZE && (key==KeyEvent.VK_1 || key==KeyEvent.VK_2)) {
                 int index=game.tower(selected).type().ordinal()*2+key-KeyEvent.VK_1;
                 promote(Branch.values()[index]);
@@ -524,6 +646,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             return;
         }
         if (index >= 0 && index < TowerType.values().length) pickType(TowerType.values()[index]);
+        if (key == KeyEvent.VK_Z) undo();
         if (key == KeyEvent.VK_SPACE) launch();
         if (key == KeyEvent.VK_TAB) scout();
         if (key == KeyEvent.VK_Q) useSkill(Skill.NOVA);

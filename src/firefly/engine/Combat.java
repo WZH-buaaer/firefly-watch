@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Random;
 
 import static firefly.engine.Fx.Kind;
+import static firefly.data.Talent.*;
 
 /**
  * 一波战斗的动态对象及其交互。
@@ -22,13 +23,9 @@ import static firefly.engine.Fx.Kind;
  */
 final class Combat {
     private static final int HEAL_RADIUS = 95;
-    private static final int CHAIN_RADIUS = 124;
-    private static final double CHAIN_FALLOFF = 0.78;
     private static final int CRITICAL_CHANCE = 15;
     private static final int DRUM_RADIUS = 120;
     private static final int CURSE_RADIUS = 155;
-    private static final int TIDE_RADIUS = 74;
-    private static final int OUTER_RING = 150;
 
     private final Game game;
     private final Random attackRandom;
@@ -188,7 +185,7 @@ final class Combat {
         if (camp.branch()==Branch.HUNTER) {
             game.emit(new Fx(Kind.SPARK,guard.x(),guard.y(),enemy.x(),enemy.y(),0,0));
         }
-        attack(camp,camp.level(),camp.branch(),enemy,rollDamage(camp),false);
+        attack(camp, enemy, rollDamage(camp), null);
     }
 
     private void shoot(Tower tower, Enemy selected) {
@@ -203,18 +200,22 @@ final class Combat {
     }
 
     private void shootExtras(Tower tower, Enemy first, double damage) {
-        List<Enemy> targets = new ArrayList<>(3);
+        int limit = VOLLEY.value(tower.rank(0));
+        List<Enemy> targets = new ArrayList<>(limit);
         targets.add(first);
-        while (targets.size()<3) {
+        while (targets.size() < limit) {
             Enemy next = selectTarget(tower,targets);
             if (next==null) break;
             targets.add(next);
-            shots.add(new Shot(tower,next,damage*.5));
+            shots.add(new Shot(tower, next, damage * BARB.ratio(tower.rank(1))));
         }
     }
 
     private void chainLightning(Tower tower, Enemy first, double damage) {
-        int count = (int) tower.type().power(tower.level());
+        boolean storm = tower.branch() == Branch.STORM;
+        int count = storm ? FORK.value(tower.rank(0)) : (int) tower.type().power(tower.level());
+        int jump = ARC.value(storm ? tower.rank(1) : 0);
+        double falloff = storm ? 1.0 : CONDUCT.ratio(tower.rank(1));
         List<Enemy> hit = new ArrayList<>(count);
         double fromX = tower.center().x();
         double fromY = tower.center().y();
@@ -222,19 +223,19 @@ final class Combat {
 
         while (next != null && hit.size() < count) {
             game.emit(new Fx(Kind.SPARK, fromX, fromY, next.x(), next.y(), 0, 0));
-            attack(tower, tower.level(), tower.branch(), next, damage, false);
+            attack(tower, next, damage, null);
             hit.add(next);
             if (hit.size() == count) {
                 break;
             }
             fromX = next.x();
             fromY = next.y();
-            if (tower.branch() != Branch.STORM) damage *= CHAIN_FALLOFF;
-            next = nearestUnhit(fromX, fromY, hit);
+            damage *= falloff;
+            next = nearestUnhit(fromX, fromY, hit, jump);
         }
     }
 
-    private Enemy nearestUnhit(double x, double y, List<Enemy> hit) {
+    private Enemy nearestUnhit(double x, double y, List<Enemy> hit, int radius) {
         Enemy closest = null;
         double minimum = Double.POSITIVE_INFINITY;
         for (Enemy enemy : enemies) {
@@ -242,7 +243,7 @@ final class Combat {
                 continue;
             }
             double squared = enemy.distanceSquared(x, y);
-            if (squared <= CHAIN_RADIUS * CHAIN_RADIUS && squared < minimum) {
+            if (squared <= radius * radius && squared < minimum) {
                 minimum = squared;
                 closest = enemy;
             }
@@ -260,7 +261,7 @@ final class Combat {
                 if (shot.type() == TowerType.MORTAR) {
                     explode(shot);
                 } else {
-                    attack(shot.owner(), shot.level(), shot.branch(), shot.target(), shot.damage(),shot.freezing());
+                    attack(shot.owner(), shot.target(), shot.damage(), shot);
                     if (shot.branch()==Branch.TIDE) spreadIce(shot);
                 }
                 it.remove();
@@ -270,28 +271,44 @@ final class Combat {
 
     private void explode(Shot shot) {
         double radius = shot.type().power(shot.level());
-        double outer = shot.branch()==Branch.CLUSTER ? OUTER_RING : radius;
+        double outer = shot.branch() == Branch.CLUSTER ? SCATTER.value(shot.primary()) : radius;
         game.emit(Fx.area(Kind.BLAST, shot.x(), shot.y(), outer));
         for (Enemy target : enemies) {
             double d2 = target.distanceSquared(shot.x(),shot.y());
             if (target.alive() && d2 <= outer * outer) {
-                double power = d2 <= radius*radius ? 1 : .60;
-                attack(shot.owner(), shot.level(), shot.branch(), target, shot.damage()*power, false);
+                double power = d2 <= radius*radius ? 1 : SHRAPNEL.ratio(shot.secondary());
+                attack(shot.owner(), target, shot.damage() * power, shot);
             }
         }
     }
 
     private void spreadIce(Shot shot) {
-        game.emit(Fx.area(Kind.FREEZE,shot.x(),shot.y(),TIDE_RADIUS));
+        int radius = SURGE.value(shot.primary());
+        game.emit(Fx.area(Kind.FREEZE,shot.x(),shot.y(),radius));
         for (Enemy target : enemies) {
             if (target == shot.target() || !target.alive()) continue;
-            if (target.distanceSquared(shot.x(),shot.y()) <= TIDE_RADIUS*TIDE_RADIUS) {
-                attack(shot.owner(),shot.level(),shot.branch(),target,shot.damage()*.5,false);
+            if (target.distanceSquared(shot.x(),shot.y()) <= radius * radius) {
+                attack(shot.owner(), target, shot.damage() * SPRAY.ratio(shot.secondary()), shot);
             }
         }
     }
 
-    private void attack(Tower tower, int level, Branch branch, Enemy enemy, double damage, boolean freezing) {
+    /** 直击读取当前专长，飞行弹只读取发射时的快照。目标状态以命中瞬间、附加新状态之前为准。 */
+    private void attack(Tower tower, Enemy enemy, double damage, Shot shot) {
+        Branch branch = shot == null ? tower.branch() : shot.branch();
+        int primary = shot == null ? tower.rank(0) : shot.primary();
+        int secondary = shot == null ? tower.rank(1) : shot.secondary();
+        if (branch == Branch.RANGER) {
+            double bonus = enemy.type().armor() > 0 ? HUNT.ratio(primary) : 0;
+            if (enemy.hp() <= enemy.maxHp() * .35) bonus += FINISH.ratio(secondary);
+            damage *= 1 + bonus;
+        } else if (branch == Branch.GLACIER && enemy.slowed()) {
+            damage *= 1 + SHATTER.ratio(secondary);
+        } else if (branch == Branch.VOLCANO && enemy.burning()) {
+            damage *= 1 + KINDLE.ratio(secondary);
+        } else if (branch == Branch.HUNTER && enemy.type().flying()) {
+            damage *= 1 + SKY.ratio(primary);
+        }
         game.emit(Fx.area(Kind.HIT, enemy.x(), enemy.y(), 12));
         if (!enemy.takeTowerHit(tower.type(),branch,damage)) {
             return;
@@ -300,15 +317,17 @@ final class Combat {
             tower.creditKill();
             return;
         }
-        if (tower.type() == TowerType.FROST) {
+        if (shot != null && tower.type() == TowerType.FROST) {
+            int level = shot.level();
             enemy.frost(level, tower.type().power(level));
-            if (freezing) {
-                enemy.freezeFor(48);
+            if (shot.freezing()) {
+                enemy.freezeFor(DEEP_FREEZE.value(primary));
                 game.emit(Fx.area(Kind.FREEZE,enemy.x(),enemy.y(),39));
             }
         }
-        if (branch == Branch.VOLCANO) enemy.ignite(tower);
-        if (branch == Branch.ECLIPSE) enemy.silence();
+        if (branch == Branch.VOLCANO) enemy.ignite(tower, primary);
+        if (branch == Branch.ECLIPSE) enemy.silence(HUSH.value(primary));
+        if (branch == Branch.HUNTER && secondary > 0) enemy.snare(secondary);
         if (game.owns(Relic.WINTER)) {
             enemy.chill();
         }

@@ -25,9 +25,21 @@ public final class Chimes implements AutoCloseable {
     });
     private final EnumMap<Cue, Clip> clips = new EnumMap<>(Cue.class);
     private volatile boolean available = true;
+    private volatile int volume = 100;
+
+    public void volume(int percent) {
+        int next=Math.max(0,Math.min(100,percent));
+        if (volume==next || worker.isShutdown()) return;
+        volume=next;
+        // 声卡不一定支持增益控件。让下一次按新振幅合成，避免音量滑块失效。
+        worker.execute(() -> {
+            clips.values().forEach(Clip::close);
+            clips.clear();
+        });
+    }
 
     public void play(Cue cue) {
-        if (!available || worker.isShutdown()) return;
+        if (!available || volume == 0 || worker.isShutdown()) return;
         worker.execute(() -> {
             if (!available) return;
             try {
@@ -52,12 +64,13 @@ public final class Chimes implements AutoCloseable {
         int count = 22050 * cue.ms / 1000;
         byte[] data = new byte[count * 2];
         double phase = 0;
+        double amplitude = 4100 * volume / 100.0;
         for (int i = 0; i < count; i++) {
             double u = i / (double) count;
             double hz = cue.first + u * (cue.last - cue.first);
             phase += Math.PI * 2 * hz / 22050;
             double gain = Math.min(1, u * 22) * Math.pow(1 - u, 2.5);
-            int sample = (int)(4100 * gain * (Math.sin(phase) + .21 * Math.sin(phase * 2.03)));
+            int sample = (int)(amplitude * gain * (Math.sin(phase) + .21 * Math.sin(phase * 2.03)));
             data[2 * i] = (byte)sample;
             data[2 * i + 1] = (byte)(sample >> 8);
         }

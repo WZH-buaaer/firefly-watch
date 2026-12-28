@@ -36,6 +36,7 @@ final class Menus {
 
     private void home(Graphics2D g) {
         Landscape.wordmark(g);
+        ui.button(g,947,32,104,44,"设置",false,app.settings::open);
         ui.button(g,1064,32,126,44,app.musicLabel(),false,app::toggleMusic);
         ui.speaker(g,1202,32,app.book.sound(),app::toggleSound);
         ui.button(g,1264,32,56,44,"?",false,() -> app.dialog = Dialog.HELP);
@@ -61,7 +62,7 @@ final class Menus {
         Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
         Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"林间塔防     2.0",1318,779,16,MUTE);
+        right(g,"林间塔防     2.1.0",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -126,7 +127,11 @@ final class Menus {
         switch(app.dialog) {
             case HELP -> help(g);
             case PAUSE -> pause(g);
-            case SCOUT -> scout(g);
+            case SCOUT -> FieldGuide.scout(g,app);
+            case DETAIL -> FieldGuide.detail(g,app);
+            case SETTINGS -> app.settings.draw(g);
+            case TRAIN -> TrainingPanel.draw(g,app);
+            case CATALOG -> TrainingPanel.catalog(g,app);
             case SPECIALIZE -> specialize(g);
             case REPLACE -> confirm(g,"开始新的守夜？","新游戏将覆盖未完成的战局，历史战绩会保留。",
                     "开始新游戏",app::confirmMap);
@@ -159,9 +164,11 @@ final class Menus {
             box(g,x,266,420,325,20,open && hot?PANEL:DEEP,open && hot?GOLD:EDGE);
             mid(g,""+i,x+32,300,18,accent);
             glow(g,x+210,355,96,alpha(accent,47));
-            Art.tower(g,t.type(),3,x+210,351,130,app.time,false,branch);
-            mid(g,branch.title(),x+210,448,25,accent);
-            mid(g,branch.description(),x+210,488,18,LIGHT);
+            Art.tower(g,t.type(),3,x+210,346,126,app.time,false,branch);
+            mid(g,branch.title(),x+210,436,24,accent);
+            mid(g,branch.description(),x+210,477,17,LIGHT);
+            mid(g,"专长   "+Talent.of(branch,0).title()+"  /  "+Talent.of(branch,1).title(),
+                    x+210,504,15,MUTE);
             String action=!open?"解锁条件    "+Loadout.requirement(branch):
                     !enough?"还差 "+(price-app.game.coins())+" 金币":"选择"+branch.title();
             ui.button(g,x+29,521,362,47,action,true,open && enough ? () -> app.promote(branch) : null);
@@ -179,68 +186,10 @@ final class Menus {
         ui.button(g,695,460,232,50,ok,true,action);
     }
 
-    private void scout(Graphics2D g) {
-        ui.shade(g,1030,550);
-        mid(g,"第 "+(app.game.wave()+1)+" 波侦察",680,194,31,LIGHT);
-        int x=218;
-        g.drawImage(app.mapImage(app.game.stage().id()),x,254,450,311,null);
-        for(var tower:app.game.towers()) {
-            var p=app.game.stage().slots().get(tower.slot());
-            Art.tower(g,tower.type(),tower.level(),x+(int)(p.x()*.45),
-                    254+(int)(p.y()*.45),38,app.time,tower.flip(),tower.branch());
-        }
-        var plan=app.scout.proposal().orElse(null);
-        if(plan!=null) {
-            var p=app.game.stage().slots().get(plan.slot());
-            int cx=x+(int)(p.x()*.45),cy=254+(int)(p.y()*.45);
-            int r=(int)(app.game.range(plan.type(),1)*.45);
-            Shape previousClip=g.getClip();
-            g.clipRect(x,254,450,311);
-            disk(g,cx,cy,r,alpha(GOLD,52));
-            g.setColor(GOLD);
-            g.setStroke(new BasicStroke(2));
-            g.drawOval(cx-r,cy-r,2*r,2*r);
-            disk(g,cx,cy,21,GOLD);
-            Art.tower(g,plan.type(),1,cx,cy,43,app.time,false);
-            g.setClip(previousClip);
-        }
-        int i=0;
-        for(var entry:app.scout.population().entrySet()) {
-            int u=725+(i%4)*110, v=278+i/4*56;
-            Art.enemy(g,entry.getKey(),u,v,46,app.time,true);
-            label(g,"× "+entry.getValue(),u+30,v,19,LIGHT);
-            if (ui.over(u-24,v-23,96,48)) {
-                mid(g,entry.getKey().title()+"    "+entry.getKey().description(),927,234,16,GOLD);
-            }
-            i++;
-        }
-        for(int j=0;j<app.scout.lanes().size();j++) {
-            var lane=app.scout.lanes().get(j);
-            String route=app.scout.lanes().size()==1?"主路":j==0?"上路":"下路";
-            left(g,route+"    共 "+lane.count()+" 只，含 "+lane.armorCount()+" 只重甲、"+
-                    lane.fastCount()+" 只高速敌人",706,386+j*34,17,MUTE);
-        }
-        if(plan!=null) {
-            label(g,"推荐在金圈处建造"+plan.type().title(),705,476,21,GOLD);
-            left(g,"可覆盖约 "+Math.round(plan.reach())+" 像素路程，花费 "+plan.type().cost()+" 金币。",705,516,17,LIGHT);
-            left(g,"按各路敌人和已有火力估算，共线路段分路计入。",705,550,16,MUTE);
-            ui.button(g,704,596,353,49,"按建议建造",true,() -> {
-                app.dialog=Dialog.NONE;
-                app.clearSelection();
-                app.order(Op.BUILD,plan.slot(),plan.type().ordinal());
-            });
-        } else {
-            label(g,"当前没有合适的新塔可建",705,476,21,GOLD);
-            left(g,"可以升级已有的塔，或留到下一波再布阵。",705,516,17,MUTE);
-        }
-        ui.button(g,303,596,298,49,"返回布阵",false,() -> app.dialog=Dialog.NONE);
-    }
-
     private void pause(Graphics2D g) {
         boolean replay=app.playback!=null;
-        ui.shade(g,494,482);
-        ui.button(g,507,610,165,33,app.musicLabel(),false,app::toggleMusic);
-        ui.button(g,687,610,165,33,app.book.sound()?"音效 开":"音效 关",false,app::toggleSound);
+        ui.shade(g,494,548);
+        ui.button(g,504,615,352,47,"声音与引导设置",false,app.settings::open);
         mid(g,replay?"回放已暂停":"守夜暂停",680,229,33,LIGHT);
         mid(g,app.game.stage().name()+"     "+app.game.difficulty().title()+"     "+clock(app.game.tick()),
                 680,282,18,MUTE);
@@ -256,9 +205,9 @@ final class Menus {
         mid(g,"守夜指南",680,137,34,LIGHT);
         String[][] lines = {
                 {"守护灯屋","怪物沿小路从左向右前进，守过全部波次且灯屋生命大于零即获胜。"},
-                {"建造","先点空位再选塔，或按 1 至 5 后选空位。每张地图的可用塔不同。"},
-                {"迎敌","按 Tab 侦察下一波，空格迎敌，F 切换倍速。战斗中仍可布塔。"},
-                {"升级","按 U 升级。二级后可选两种进阶方向，部分路线需完成成就。"},
+                {"建造","先点空位再选塔，或按 1 至 5 后选空位。备战时按 Z 撤销上一步。"},
+                {"迎敌","按 Tab 侦察下一波，空格迎敌，F 切换倍速。点击怪物查看详情。"},
+                {"升级","按 U 升级，二级选进阶，三级再按 U 训练两项专长。"},
                 {"施法","按 Q 再点地图召唤流星雨，按 E 冻结全场。右键取消瞄准。"},
                 {"兵营","选中兵营后按 R 再点道路调兵，按 C 冲锋并治疗存活的守卫。"},
                 {"存档","按 P 暂停后可保存并返回。只保留一份进度和最近一局录像。"},

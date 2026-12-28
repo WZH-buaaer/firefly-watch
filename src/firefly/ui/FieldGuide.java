@@ -1,0 +1,296 @@
+package firefly.ui;
+
+import firefly.art.Art;
+import firefly.data.EnemyType;
+import firefly.data.Point;
+import firefly.data.Route;
+import firefly.data.TowerType;
+import firefly.engine.Enemy;
+import firefly.engine.Game;
+import firefly.engine.Tower;
+import firefly.play.Order.Op;
+import firefly.play.Scout;
+import java.awt.*;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
+import java.util.Map;
+import java.util.StringJoiner;
+import static firefly.ui.Ink.*;
+
+/** 侦察和图鉴只读。打开预览不会点亮敌人，收集进度只由实战出怪产生。 */
+final class FieldGuide {
+    private FieldGuide() { }
+
+    static Color tint(EnemyType type) {
+        return switch (type) {
+            case DRUM, BOSS -> ROSE;
+            case HEX, WISP -> c(0xE1B2FF);
+            case MOTH, BAT -> ICE;
+            default -> MINT;
+        };
+    }
+
+    /** 首遇卡、战前建议和敌人详情共用短提示，避免建议依赖某一关禁用的塔。 */
+    static String counter(EnemyType type) {
+        return switch (type) {
+            case SLIME -> "守卫拦在弯道，集中火力清群";
+            case BAT -> "它能飞越守卫，在出口补射手";
+            case SHELL -> "用重击或破甲游侠穿透厚甲";
+            case MOTH -> "先用快射破盾，再用物理攻击";
+            case SHAMAN -> "趁它靠近伤兵前用流星雨压制";
+            case BOSS -> "召唤前先冻结，留火力清影灵";
+            case DRUM -> "冻结战鼓兽，让周围敌人失去加速";
+            case HEX -> "用魔法塔从诅咒圈外攻击";
+            case WISP -> "让守卫拦住影灵，留一座塔守出口";
+        };
+    }
+
+    private static String trait(EnemyType t) {
+        return switch (t) {
+            case SLIME -> "成群行进，单只较弱，漏过多只也会危及灯屋。";
+            case BAT -> "速度快，飞过拦截线。普通守卫不能对空。";
+            case SHELL -> "每次塔击扣除 8 点伤害，至少保留原伤害的 20%。";
+            case MOTH -> "护盾抵挡首次命中。破盾后依然具有魔法抗性。";
+            case SHAMAN -> "每 2.5 秒为半径 95 内的普通敌人恢复 12% 最大生命。";
+            case BOSS -> "生命降至 70% 和 35% 时，各召唤两只影灵。";
+            case DRUM -> "半径 120 内的其他敌人提速 25%，同类效果不叠加。";
+            case HEX -> "诅咒半径 155 内的防御塔，使其攻击间隔延长 50%。";
+            case WISP -> "从兽王身后出现。击退不会得到金币，仍需全部清理。";
+        };
+    }
+
+    private static String movement(EnemyType t) {
+        return t.flying() ? "飞行" : t==EnemyType.BOSS ? "首领" : "地面";
+    }
+
+    private static String statuses(Enemy e) {
+        StringJoiner list=new StringJoiner("  ");
+        if (e.shielded()) list.add("护盾");
+        if (e.frozen()) list.add("冻结");
+        if (e.slowed()) list.add("减速");
+        if (e.inspired()) list.add("鼓舞");
+        if (e.silenced()) list.add("沉默");
+        if (e.burning()) list.add("灼烧");
+        if (e.blocked()) list.add("拦截中");
+        return list.length()==0 ? "正常" : list.toString();
+    }
+
+    /** 在场个体显示实际生命和即时状态，图鉴和侦察仅展示基础数值。 */
+    static void detail(Graphics2D g,ForestPanel app) {
+        EnemyType t=app.inspectType;
+        Enemy e=app.inspectEnemy;
+        Color accent=tint(t);
+        Controls ui=app.controls;
+        ui.shade(g,824,552);
+        String source=e!=null?"战场观察":app.book.known(t)?"怪物档案":"新敌预告";
+        label(g,source,312,179,19,MUTE);
+        right(g,"图鉴   0"+(t.ordinal()+1),1045,179,17,MUTE);
+        line(g,311,205,1049,205,1,EDGE);
+
+        glow(g,417,318,133,alpha(accent,95));
+        disk(g,417,318,90,alpha(SKY,95));
+        star(g,341,246,10,4,accent);
+        star(g,505,344,7,4,accent);
+        Art.enemy(g,t,417,316,173,app.time,false);
+        mid(g,movement(t)+"   /   "+(t.blockable()?"可拦截":"无法拦截"),417,435,17,accent);
+
+        label(g,t.title(),557,245,31,LIGHT);
+        coin(g,992,246,11);
+        right(g,"+"+t.reward(),1046,245,18,GOLD);
+        heart(g,902,245,9);
+        right(g,"−"+t.leak(),950,245,18,ROSE);
+        boolean live=e!=null;
+        String hp= live ? (int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp()) : number(t.hp());
+        label(g,live?"当前生命":"基础生命",558,300,17,MUTE);
+        right(g,hp,1046,300,19,LIGHT);
+        box(g,558,321,488,8,4,DEEP,null);
+        int width=live?(int)Math.ceil(488*e.hp()/e.maxHp()):488;
+        if (width>0) box(g,558,321,width,8,4,accent,null);
+        if (t==EnemyType.BOSS) {
+            for (int percent:new int[]{35,70}) {
+                int marker=558+488*percent/100;
+                line(g,marker,319,marker,331,4,SKY);
+                line(g,marker,319,marker,331,2,GOLD);
+            }
+        }
+        String[] headings={"基础速度","护甲","物理抗性","魔法抗性"};
+        String[] stats={number(t.speed()),number(t.armor()),t.resistPercent(false)+"%",t.resistPercent(true)+"%"};
+        for (int i=0;i<4;i++) {
+            int x=608+i*130;
+            mid(g,headings[i],x,360,16,MUTE);
+            mid(g,stats[i],x,392,21,i>=2 && !stats[i].equals("0%")?GOLD:LIGHT);
+        }
+        label(g,live?"当前状态":"数值说明",558,435,16,MUTE);
+        left(g,live?statuses(e):"实战生命与速度受波次或难度影响",649,435,16,live?MINT:MUTE);
+
+        box(g,306,474,748,100,16,DEEP,EDGE);
+        label(g,"特殊能力",330,504,18,accent);
+        left(g,trait(t),435,504,18,LIGHT);
+        label(g,"应对建议",330,543,18,GOLD);
+        left(g,counter(t),435,543,18,LIGHT);
+        ui.button(g,548,602,264,48,"返回",true,app::closeDetail);
+    }
+
+    private static final int MAP_LEFT=168, MAP_TOP=206;
+    private static final int WIDTH=478, HEIGHT=330;
+    private static final double SCALE=WIDTH/1000.0;
+
+    static void scout(Graphics2D g, ForestPanel app) {
+        Controls ui=app.controls;
+        ui.shade(g,1100,584);
+        mid(g,"第 "+(app.game.wave()+1)+" 波侦察",680,161,31,LIGHT);
+        label(g,app.game.stage().name(),168,164,18,MUTE);
+        right(g,"可用金币   "+app.game.coins(),1193,164,18,GOLD);
+        Scout.Proposal plan=app.scout.proposal().orElse(null);
+        map(g,app,plan);
+        forecast(g,app);
+
+        if (plan!=null) {
+            box(g,680,451,513,125,14,DEEP,EDGE);
+            label(g,"推荐建造   "+plan.type().title(),701,478,20,GOLD);
+            coin(g,1117,478,10);
+            label(g,""+plan.type().cost(),1136,478,18,GOLD);
+            String reach=plan.type()==TowerType.CAMP ? "守卫集结后可警戒约 " : "射程覆盖约 ";
+            left(g,reach+Math.round(plan.reach())+" 像素路程。",701,518,17,LIGHT);
+            left(g,"按敌群和已有火力估算，重合路段按各路分别计入。",701,551,16,MUTE);
+            ui.button(g,754,606,365,48,"按建议建造",true,() -> {
+                app.dialog=ForestPanel.Dialog.NONE;
+                app.clearSelection();
+                app.order(Op.BUILD,plan.slot(),plan.type().ordinal());
+            });
+        } else {
+            label(g,"当前没有合适的新塔可建",700,493,20,GOLD);
+            left(g,"可以升级已有的塔，或留到下一波再布阵。",700,536,17,MUTE);
+        }
+        ui.button(g,255,606,304,48,"返回布阵",false,() -> app.dialog=ForestPanel.Dialog.NONE);
+        if (app.scout.lanes().size()>1) {
+            mid(g,"将鼠标移到上路或下路统计处，可单独查看该路的进攻路线。",680,679,15,MUTE);
+        }
+    }
+
+    /** 选择尚未见过的敌人作为提示重点。与图鉴进度无关的首领始终优先预警。 */
+    private static final EnemyType[] THREATS={EnemyType.BOSS, EnemyType.HEX, EnemyType.SHAMAN,
+            EnemyType.DRUM, EnemyType.MOTH, EnemyType.SHELL, EnemyType.BAT, EnemyType.SLIME};
+
+    private static EnemyType highlight(ForestPanel app) {
+        Map<EnemyType,Integer> population=app.scout.population();
+        for (EnemyType t:THREATS) {
+            if (population.containsKey(t) && (t==EnemyType.BOSS || !app.book.known(t))) return t;
+        }
+        for (EnemyType t:THREATS) if (population.containsKey(t)) return t;
+        return population.keySet().iterator().next();
+    }
+
+    private static void forecast(Graphics2D g, ForestPanel app) {
+        Controls ui=app.controls;
+        Map<EnemyType,Integer> enemies=app.scout.population();
+        EnemyType focus=highlight(app);
+        int count=0, i=0;
+        for (var entry:enemies.entrySet()) {
+            EnemyType t=entry.getKey();
+            boolean fresh=!app.book.known(t);
+            int x=680+i%4*130, y=235+i/4*61;
+            boolean hot=ui.over(x,y,123,54);
+            box(g,x,y,123,54,11,hot?PANEL:DEEP,hot?GOLD:fresh?alpha(GOLD,150):EDGE);
+            if (hot) focus=t;
+            Art.enemy(g,t,x+26,y+26,45,app.time,false);
+            label(g,t.title(),x+53,y+16,15,hot?GOLD:LIGHT);
+            left(g,"× "+entry.getValue(),x+53,y+39,15,MUTE);
+            if (fresh) {
+                box(g,x+93,y+28,23,20,5,GOLD,null);
+                mid(g,"新",x+105,y+38,13,INK);
+            }
+            ui.add(x,y,123,54,() -> app.inspect(t,null));
+            count+=entry.getValue();
+            i++;
+        }
+        label(g,"敌情   "+count+" 只",680,211,18,LIGHT);
+        right(g,"点击头像查看详情",1193,211,16,MUTE);
+        int y=enemies.size()>4 ? 385 : 348;
+        String prefix=app.book.known(focus)?"重点关注":"新敌预告";
+        label(g,prefix+"    "+focus.title(),680,y,18,GOLD);
+        left(g,focus==EnemyType.BOSS?"每只兽王最多召唤四只影灵":focus.description(),881,y,16,LIGHT);
+        label(g,"应对建议",680,y+37,17,MINT);
+        left(g,counter(focus),781,y+37,17,LIGHT);
+    }
+
+    private static void map(Graphics2D g, ForestPanel app, Scout.Proposal plan) {
+        Game game=app.game;
+        Graphics2D m=(Graphics2D)g.create();
+        m.translate(MAP_LEFT,MAP_TOP);
+        m.clip(new RoundRectangle2D.Double(0,0,WIDTH,HEIGHT,24,24));
+        m.drawImage(app.mapImage(game.stage().id()),0,0,WIDTH,HEIGHT,null);
+
+        int lanes=app.scout.lanes().size();
+        int selected=-1;
+        for(int i=0; i<lanes; i++) {
+            if (lanes>1 && app.controls.over(MAP_LEFT,541+i*26,WIDTH,26)) selected=i;
+        }
+        for(int i=0; i<lanes; i++) {
+            Color hue=i==0 ? MINT : ICE;
+            var info=app.scout.lanes().get(i);
+            if (info.count()>0 && (selected<0 || selected==i)) {
+                arrows(m,game.stage().routes().get(i),hue,app.time,i,lanes);
+            }
+            int row=(lanes==1?566:554)+i*26;
+            if (selected==i) box(g,MAP_LEFT,row-12,WIDTH,24,6,alpha(hue,18),null);
+            disk(g,MAP_LEFT+14,row,5,hue);
+            label(g,lanes==1?"主路":i==0?"上路":"下路",MAP_LEFT+30,row,16,hue);
+            left(g,"共 "+info.count()+" 只",MAP_LEFT+115,row,16,LIGHT);
+            left(g,"重甲 "+info.armorCount()+" 只",MAP_LEFT+240,row,16,MUTE);
+            left(g,"高速 "+info.fastCount()+" 只",MAP_LEFT+365,row,16,MUTE);
+        }
+        for(Tower tower:game.towers()) {
+            Point p=game.stage().slots().get(tower.slot());
+            Art.tower(m,tower.type(),tower.level(),px(p.x()),px(p.y()),36,app.time,tower.flip(),tower.branch());
+        }
+        if(plan!=null) {
+            Point p=game.stage().slots().get(plan.slot());
+            int x=px(p.x()), y=px(p.y());
+            int radius=px(game.range(plan.type(),1));
+            disk(m,x,y,radius,alpha(GOLD,46));
+            m.setColor(GOLD);
+            m.setStroke(new BasicStroke(2));
+            m.drawOval(x-radius,y-radius,2*radius,2*radius);
+            disk(m,x,y,21,GOLD);
+            Art.tower(m,plan.type(),1,x,y,42,app.time,false);
+            if (plan.type()==TowerType.CAMP) {
+                Point post=game.defaultRally(plan.slot());
+                if (post!=null) {
+                    disk(m,px(post.x()),px(post.y()),px(Game.guardRange(null)),alpha(MINT,80));
+                    TacticalOverlay.flag(m,new Point(px(post.x()),px(post.y())),MINT);
+                }
+            }
+        }
+        m.dispose();
+        box(g,MAP_LEFT,MAP_TOP,WIDTH,HEIGHT,12,null,EDGE);
+    }
+
+    private static int px(double distance) {
+        return (int)Math.round(SCALE*distance);
+    }
+
+    /** 取道路切线旋转箭头。分线时反向偏移，沿共用路段也能同时看清两种颜色。 */
+    private static void arrows(Graphics2D g,Route route,Color hue,double time,int lane,int lanes) {
+        Path2D shape=new Path2D.Double();
+        shape.moveTo(-5,-5);
+        shape.lineTo(4,0);
+        shape.lineTo(-5,5);
+        double offset=lanes==1 ? 0 : lane==0 ? -4 : 4;
+        double first=(time*84+lane*58)%116;
+        for (double d=first;d<route.length()-60;d+=116) {
+            Point p=route.at(d), ahead=route.at(d+8);
+            Graphics2D symbol=(Graphics2D)g.create();
+            symbol.translate(p.x()*SCALE,p.y()*SCALE);
+            symbol.rotate(Math.atan2(ahead.y()-p.y(),ahead.x()-p.x()));
+            symbol.translate(0,offset);
+            symbol.setColor(alpha(SKY,198));
+            symbol.setStroke(new BasicStroke(6,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            symbol.draw(shape);
+            symbol.setColor(hue);
+            symbol.setStroke(new BasicStroke(3,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            symbol.draw(shape);
+            symbol.dispose();
+        }
+    }
+}

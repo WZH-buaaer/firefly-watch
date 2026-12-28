@@ -2,6 +2,7 @@ package firefly.store;
 
 import firefly.data.Difficulty;
 import firefly.data.Atlas;
+import firefly.data.EnemyType;
 import firefly.engine.Phase;
 import firefly.play.Recording;
 import java.util.EnumSet;
@@ -12,6 +13,7 @@ public final class Logbook {
     private static final int MAPS = Atlas.size();
     private final Best[][] records = new Best[MAPS][Difficulty.values().length];
     private final EnumSet<Badge> badges = EnumSet.noneOf(Badge.class);
+    private final EnumSet<EnemyType> discoveries = EnumSet.noneOf(EnemyType.class);
     private Recording current;
     private Recording last;
     private int rounds;
@@ -19,6 +21,10 @@ public final class Logbook {
     private int kills;
     private boolean sound = true;
     private boolean music = true;
+    private int soundVolume = 100;
+    private int musicVolume = 100;
+    private boolean tutorialDone;
+    private boolean tips = true;
 
     public record Best(int score, int stars) {
         public Best {
@@ -48,6 +54,24 @@ public final class Logbook {
     public void sound(boolean value) { sound = value; }
     public boolean music() { return music; }
     public void music(boolean value) { music = value; }
+    public int soundVolume() { return soundVolume; }
+    public void soundVolume(int value) { soundVolume = volume(value); }
+    public int musicVolume() { return musicVolume; }
+    public void musicVolume(int value) { musicVolume = volume(value); }
+    public boolean tutorialDone() { return tutorialDone; }
+    public void tutorialDone(boolean value) { tutorialDone = value; }
+    public boolean tips() { return tips; }
+    public void tips(boolean value) { tips = value; }
+
+    private static int volume(int value) {
+        if (value < 0 || value > 100) throw new IllegalArgumentException("音量必须在 0 到 100 之间");
+        return value;
+    }
+
+    /** 首遇信息独立于提示开关。只在实战确认遇敌时登记，读档重演不会触发。 */
+    public boolean known(EnemyType type) { return discoveries.contains(type); }
+    public boolean discover(EnemyType type) { return discoveries.add(type); }
+    Set<EnemyType> discoveries() { return EnumSet.copyOf(discoveries); }
 
     /** 勋章是永久进度的唯一来源。开局把权限数值复制到战局，之后不再随档案变化。 */
     public int unlockMask() {

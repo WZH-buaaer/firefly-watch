@@ -6,6 +6,7 @@ import firefly.data.EnemyType;
 import firefly.data.Point;
 import firefly.data.Route;
 import firefly.data.Spawn;
+import firefly.data.Talent;
 import firefly.data.TowerType;
 
 /**
@@ -20,7 +21,6 @@ public final class Enemy {
     private static final double HEAL_RATIO = 0.12;
     private static final int BURN_PERIOD = 15;
     private static final int BURN_DURATION = 90;
-    private static final int BURN_DAMAGE = 7;
     private static final double[] CALL_THRESHOLDS = {.70, .35};
 
     private final EnemyType type;
@@ -37,9 +37,10 @@ public final class Enemy {
     private int winterTicks;
     private int healCountdown = HEAL_INTERVAL;
     private int silenceTicks;
-    private int burnTicks;
     private int nextBurn;
-    private Tower burnOwner;
+    private final int[] burnTicks = new int[Talent.EMBER.maxRank() + 1];
+    private final Tower[] burnOwners = new Tower[burnTicks.length];
+    private final int[] snareTicks = new int[Talent.SNARE.maxRank()];
     private boolean inspired;
     private Guard blocker;
     private int calls;
@@ -105,7 +106,7 @@ public final class Enemy {
     }
 
     public boolean burning() {
-        return burnTicks > 0;
+        return nextBurn > 0;
     }
 
     /** 光环和卡位取决于本帧的距离，不能永久留在对象上。 */
@@ -183,25 +184,40 @@ public final class Enemy {
     }
 
     void silence() {
-        silenceTicks = statusDuration(2 * Game.TICKS_PER_SECOND);
+        silence(Talent.HUSH.value(0));
     }
 
-    /** 新炮弹刷新持续时间，下一跳不推迟，防止密集炮火反而让灼烧失效。 */
-    void ignite(Tower owner) {
+    void silence(int ticks) {
+        silenceTicks = Math.max(silenceTicks, statusDuration(ticks));
+    }
+
+    /** 各级灼烧独立续时，伤害只取仍生效的最高级。新炮弹不推迟下一跳。 */
+    void ignite(Tower owner, int rank) {
         if (!burning()) nextBurn = BURN_PERIOD;
-        burnTicks = BURN_DURATION;
-        burnOwner = owner;
+        burnTicks[rank] = BURN_DURATION;
+        burnOwners[rank] = owner;
     }
 
     boolean tickBurn() {
         if (!burning()) return false;
-        burnTicks--;
-        if (--nextBurn != 0) return false;
-        nextBurn = BURN_PERIOD;
-        takeHit(BURN_DAMAGE, true);
-        if (!alive()) burnOwner.creditKill();
-        if (!burning()) burnOwner = null;
-        return true;
+        int strongest = 0;
+        boolean remaining = false;
+        for (int rank = 0; rank < burnTicks.length; rank++) {
+            if (burnTicks[rank] == 0) continue;
+            strongest = rank;
+            if (--burnTicks[rank] > 0) remaining = true;
+        }
+        boolean hit = --nextBurn == 0;
+        if (hit) {
+            nextBurn = BURN_PERIOD;
+            takeHit(Talent.EMBER.value(strongest), true);
+            if (!alive()) burnOwners[strongest].creditKill();
+        }
+        if (!remaining) nextBurn = 0;
+        for (int rank = 0; rank < burnTicks.length; rank++) {
+            if (burnTicks[rank] == 0) burnOwners[rank] = null;
+        }
+        return hit;
     }
 
     void frost(int level, double power) {
@@ -213,8 +229,15 @@ public final class Enemy {
         winterTicks = statusDuration(WINTER_TIME);
     }
 
+    void snare(int rank) {
+        snareTicks[rank - 1] = statusDuration(Game.TICKS_PER_SECOND);
+    }
+
     private double slowRatio() {
         double strongest = winterTicks > 0 ? WINTER_POWER : 0;
+        for (int i = 0; i < snareTicks.length; i++) {
+            if (snareTicks[i] > 0) strongest = Math.max(strongest, Talent.SNARE.ratio(i + 1));
+        }
         for (int i = 0; i < frostTicks.length; i++) {
             if (frostTicks[i] > 0) {
                 strongest = Math.max(strongest, frostPower[i]);
@@ -281,6 +304,9 @@ public final class Enemy {
         }
         if (winterTicks > 0) {
             winterTicks--;
+        }
+        for (int i = 0; i < snareTicks.length; i++) {
+            if (snareTicks[i] > 0) snareTicks[i]--;
         }
         for (int i = 0; i < frostTicks.length; i++) {
             if (frostTicks[i] > 0) {

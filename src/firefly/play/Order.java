@@ -10,7 +10,7 @@ import firefly.engine.*;
 public record Order(int tick, Op op, int p, int q) {
     public enum Op {
         BUILD, UPGRADE, SELL, TARGET, NOVA, FREEZE, START, CHOOSE,
-        SPECIALIZE, RALLY, COMMAND
+        SPECIALIZE, RALLY, COMMAND, TRAIN
     }
 
     public Order {
@@ -21,6 +21,7 @@ public record Order(int tick, Op op, int p, int q) {
             case BUILD -> p >= 0 && inRange(q, TowerType.values().length);
             case UPGRADE, SELL, COMMAND -> p >= 0 && q == 0;
             case SPECIALIZE -> p >= 0 && inRange(q, Branch.values().length);
+            case TRAIN -> p >= 0 && inRange(q, 2);
             case RALLY -> p >= 0 && inRange(q, 1000 * 690);
             case TARGET -> p >= 0 && inRange(q, Target.values().length);
             case NOVA -> inRange(p, 1000) && inRange(q, 690);
@@ -52,6 +53,7 @@ public record Order(int tick, Op op, int p, int q) {
             case BUILD -> game.build(p, TowerType.values()[q]);
             case UPGRADE -> game.upgrade(p);
             case SPECIALIZE -> game.specialize(p, Branch.values()[q]);
+            case TRAIN -> game.train(p, q);
             case RALLY -> game.rally(p, q % 1000, q / 1000);
             case COMMAND -> game.command(p);
             case SELL -> game.sell(p);

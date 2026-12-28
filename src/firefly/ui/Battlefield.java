@@ -58,8 +58,10 @@ final class Battlefield {
                 ? "已选中空位    移到右侧植物上可预览射程，点击或按数字键建造。"
                 : "已选中防御塔    按 U 升级，点击目标模式更改攻击顺序。右键取消选择。";
         if(game.phase()==Phase.READY && game.wave()==0) {
-            return "先点地图上的加号，再选右侧植物。建好两座塔后，按空格迎敌。";
+            return "先点地图上的加号，再选右侧植物。按 Z 撤销备战操作，按空格迎敌。";
         }
+        if (!app.book.tutorialDone() && game.wave()==1 && game.phase()==Phase.ACTIVE)
+            return "初次守夜    点击怪物查看弱点，按 E 冻结全场，按 Q 后点击敌群释放流星雨。按 P 暂停。";
         return "空格  迎敌       1 至 5  选塔       R  集结       C  冲锋       Q  流星雨       E  霜之息       F  调速       P  暂停       右键  取消";
     }
 
@@ -196,7 +198,7 @@ final class Battlefield {
         TacticalOverlay.statuses(g,e,x,y,w,top);
         if(!app.rallying && Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
             hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
-                    "    "+e.type().description()+"    "+TacticalOverlay.effects(e);
+                    "    "+e.type().description()+"    "+TacticalOverlay.effects(e)+"    点击查看详情";
         }
     }
 
@@ -206,12 +208,14 @@ final class Battlefield {
         if(selected==null) shop(g);
         else manage(g,selected);
         line(g,1056,502,1320,502,1.5f,EDGE);
-        label(g,"主动技能",1055,529,18,LIGHT);
-        for(Skill s:Skill.values()) skill(g,s);
         if(game.phase()==Phase.READY) {
             previewWave(g);
             ui.button(g,1053,701,270,58,game.wave()==0?"开始第 1 波":"下一波  "+(game.wave()+1)+" / "+game.stage().waves(),true,app::launch);
+            app.lessons.ready(g,forecast);
         } else {
+            label(g,"主动技能",1055,529,18,LIGHT);
+            for(Skill s:Skill.values()) skill(g,s);
+            if(app.lessons.card(g)) return;
             int left=game.remaining(), n=game.waveSize();
             label(g,app.playback==null?"本波剩余":"回放中",1056,674,18,LIGHT);
             right(g,left+" / "+n,1319,674,19,MINT);
@@ -247,7 +251,7 @@ final class Battlefield {
             if(hot) {
                 hint=t.title()+"    "+(t.magic()?"魔法":"物理")+"伤害 "+number(game.damage(t,1))+
                         "    "+(t==TowerType.CAMP?"部署距离 ":"射程 ")+number(game.range(t,1))+
-                        "    每 "+number(game.interval(t,1)/30.0)+" 秒攻击一次    "+t.description();
+                        "    "+(t==TowerType.CAMP?"单兵":"单体")+" DPS "+dps(t,1,false)+"    "+t.description();
             }
         }
     }
@@ -263,27 +267,37 @@ final class Battlefield {
         boolean camp=t==TowerType.CAMP;
         if (camp) {
             var guards=game.guards().stream().filter(s -> s.slot()==tower.slot()).toList();
-            int col=0;
+            int col=0, gap=270/guards.size();
             for (Guard soldier:guards) {
-                int x=1095+col++*91;
-                String hp=soldier.alive()?(int)Math.ceil(soldier.hp())+"/"+(int)soldier.maxHp() :
-                        (soldier.respawn()+29)/30+"秒重整";
-                mid(g,hp,x,214,15,soldier.alive()?MINT:ROSE);
+                int x=1054+gap/2+col++*gap;
+                String hp=soldier.alive()?""+(int)Math.ceil(soldier.hp()):(soldier.respawn()+29)/30+"s";
+                mid(g,hp,x,202,14,soldier.alive()?MINT:ROSE);
+                box(g,x-gap/2+5,215,gap-10,6,3,SKY,null);
+                int fill=(int)Math.ceil((gap-10)*soldier.hp()/soldier.maxHp());
+                if(fill>0) box(g,x-gap/2+5,215,fill,6,3,MINT,null);
+                if(ui.over(x-gap/2,190,gap,40)) hint="守卫 "+col+"    生命 "+(int)Math.ceil(soldier.hp())+
+                    " / "+(int)soldier.maxHp()+"    伤害 "+number(game.damage(t,level))+
+                    "    警戒 "+Game.guardRange(tower.branch())+"    单兵基础 DPS "+dps(t,level,tower.cursed());
             }
-            left(g,"单兵伤害 "+number(game.damage(t,level))+"    警戒 "+Game.guardRange(tower.branch()),1059,244,16,MUTE);
+            left(g,"单兵 DPS "+dps(t,level,tower.cursed()),1057,244,16,MUTE);
+            right(g,guards.size()+" 人   警戒 "+Game.guardRange(tower.branch()),1319,244,16,tower.cursed()?ROSE:MUTE);
             ui.button(g,1054,268,124,40,app.rallying?"取消集结":"集结 R",app.rallying,app::rally);
             String status=tower.commandTime()>0?"冲锋中":tower.commandCooldown()>0?
                     "冷却 "+((tower.commandCooldown()+29)/30)+"s":"冲锋 C";
             ui.button(g,1188,268,134,40,status,game.phase()==Phase.ACTIVE && tower.commandCooldown()==0,app::command);
             if(ui.over(1188,268,134,40)) hint="冲锋    恢复存活守卫 40% 生命，攻速翻倍、移速提升 50%，持续 4 秒。每座兵营单独冷却 16 秒。";
         } else {
-            String[] names={"伤害","射程","攻击间隔"};
-            for(int i=0;i<3;i++) {
-                int y=218+30*i;
+            String[] names={"伤害","射程","攻击间隔","单体 DPS"};
+            for(int i=0;i<4;i++) {
+                int y=200+25*i;
                 left(g,names[i],1059,y,17,MUTE);
-                right(g,stat(t,level,i)+(level<3?"   →   "+stat(t,next,i):""),1317,y,17,LIGHT);
+                right(g,stat(t,level,i,tower.cursed())+(level<3?"   →   "+stat(t,next,i,tower.cursed()):""),1317,y,16,i==3?MINT:LIGHT);
+                if(i==3 && ui.over(1055,y-11,264,23))
+                    hint="单体 DPS 按主目标连续普通攻击估算，计入遗物与诅咒，不计暴击、护甲、条件增伤和额外目标。";
             }
-            String status=tower.cursed()?"受到诅咒，攻击间隔增加 50%":tower.branch()!=null?tower.branch().description():t.description();
+            String status=tower.cursed()?"受到诅咒，攻击间隔增加 50%":tower.branch()!=null?
+                    Talent.of(tower.branch(),0).title()+" "+tower.rank(0)+"  /  "+Talent.of(tower.branch(),1).title()+" "+tower.rank(1)
+                    :t.description();
             mid(g,status,1187,304,14,tower.cursed()?ROSE:ACCENT[t.ordinal()]);
         }
         ui.button(g,1054,323,268,48,"目标    "+tower.target().title()+"    ›",false,() -> {
@@ -292,17 +306,37 @@ final class Battlefield {
         });
         int cost=t.upgrade(level);
         boolean can=level<3 && game.coins()>=cost;
-        String title=level==3?"已完成进阶":(level==2?"选择进阶    ":"升级    ")+cost+" 金币";
-        ui.button(g,1054,386,268,49,title,can,level<3?app::improve:null);
+        String title=level==3?"训练专长    U":(level==2?"选择进阶    ":"升级    ")+cost+" 金币";
+        if(level==3) {
+            can=false;
+            boolean maxed=true;
+            for(int i=0;i<2;i++) {
+                int price=Talent.of(tower.branch(),i).cost(tower.rank(i));
+                if(price>0) maxed=false;
+                if(price>0 && game.coins()>=price) can=true;
+            }
+            if(maxed) title="查看专长    已满级";
+        }
+        ui.button(g,1054,386,268,49,title,can,app::improve);
         ui.button(g,1054,450,268,36,"出售    +"+tower.refund()+" 金币",false,
                 () -> app.dialog=Dialog.SELL);
     }
 
-    private String stat(TowerType t,int rank,int index) {
+    private int interval(TowerType t,int rank,boolean cursed) {
+        int ticks=game.interval(t,rank);
+        return cursed?(ticks*3+1)/2:ticks;
+    }
+
+    private String dps(TowerType t,int rank,boolean cursed) {
+        return String.format(java.util.Locale.ROOT,"%.1f",game.damage(t,rank)*Game.TICKS_PER_SECOND/interval(t,rank,cursed));
+    }
+
+    private String stat(TowerType t,int rank,int index,boolean cursed) {
         return switch(index) {
             case 0 -> number(game.damage(t,rank));
             case 1 -> number(game.range(t,rank));
-            default -> String.format(java.util.Locale.ROOT,"%.2f 秒",game.interval(t,rank)/30.0);
+            case 2 -> String.format(java.util.Locale.ROOT,"%.2f 秒",interval(t,rank,cursed)/30.0);
+            default -> dps(t,rank,cursed);
         };
     }
 
@@ -341,10 +375,12 @@ final class Battlefield {
         box(g,1053,641,270,49,12,DEEP,hot?GOLD:EDGE);
         label(g,"侦察 "+count,1063,666,16,GOLD);
         ui.add(1053,641,270,49,app::scout);
-        int x=1302-(forecast.size()-1)*25;
+        int space=forecast.size()>=7?23:26;
+        int x=1302-(forecast.size()-1)*space;
         for(EnemyType t:forecast.keySet()) {
             Art.enemy(g,t,x,666,forecast.size()>5?31:36,app.time,true);
-            x+=25;
+            if(!app.book.known(t)) disk(g,x+6,653,4,GOLD);
+            x+=space;
         }
         if(ui.over(1050,641,274,49)) {
             hint="点击查看建塔建议    "+forecast.entrySet().stream()

@@ -105,6 +105,8 @@ public final class ReplayProbe {
                 if (path.type()!=game.tower(slot).type() || !game.loadout().allows(path)) continue;
                 if (player.nextBoolean() && session.submit(SPECIALIZE,slot,path.ordinal())) break;
             }
+        } else if (game.tower(slot).level()==3) {
+            session.submit(TRAIN,slot,player.nextInt(2));
         } else {
             session.submit(UPGRADE, slot, 0);
         }
@@ -166,6 +168,7 @@ public final class ReplayProbe {
                     && a.refund() == b.refund(), "防御塔配置不一致，索引 " + i);
             check(a.flip() == b.flip() && a.target() == b.target() && a.kills() == b.kills()
                     && a.cooldown() == b.cooldown(), "防御塔战斗状态不一致，索引 " + i);
+            check(a.rank(0)==b.rank(0) && a.rank(1)==b.rank(1),"专长等级不一致");
             check(a.branch()==b.branch() && a.cursed()==b.cursed()
                     && a.commandTime()==b.commandTime() && a.commandCooldown()==b.commandCooldown()
                     && java.util.Objects.equals(a.rally(),b.rally()), "进阶或集结信息不一致");

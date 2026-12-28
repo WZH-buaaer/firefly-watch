@@ -11,6 +11,8 @@ import firefly.store.Logbook;
 import java.awt.*;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.EnumMap;
 import java.util.List;
 
 import static firefly.ui.Ink.*;
@@ -25,6 +27,7 @@ final class AtlasPages {
 
     private final ForestPanel app;
     private final Controls ui;
+    private final EnumMap<EnemyType,BufferedImage> shadows = new EnumMap<>(EnemyType.class);
     private Tab tab = Tab.TOWERS;
     private Game drill;
 
@@ -109,6 +112,7 @@ final class AtlasPages {
         // 主菜单查永久进度；暂停和回放时查当时的出战权限，避免提前显示后来解锁的分支。
         Loadout loadout = app.game==null || app.ended() ? new Loadout(1,app.book.unlockMask())
                 : app.game.loadout();
+        Branch preview=null;
         for (TowerType t:TowerType.values()) {
             int y=197+113*t.ordinal();
             boolean allowed=loadout.allows(t);
@@ -129,12 +133,31 @@ final class AtlasPages {
             int column=0;
             for (Branch branch:Branch.values()) {
                 if (branch.type()==t) {
-                    branch(g,branch,453+418*column++,y,loadout);
+                    int x=453+418*column++;
+                    boolean hot=ui.over(x,y,418,103);
+                    if (hot) {
+                        preview=branch;
+                        box(g,x+3,y+2,410,99,15,alpha(GOLD,14),GOLD);
+                    }
+                    branch(g,branch,x,y,loadout);
+                    ui.add(x,y,418,103,() -> app.showTalents(branch));
                 }
             }
         }
-        mid(g,"先把防御塔升到二级，再选一条路线进阶。勋章在本局结束时结算，解锁后可在后续对局使用。",
-                680,787,17,LIGHT);
+        if (preview==null) {
+            mid(g,"点击进阶路线查看专长与逐级花费。勋章解锁的路线从下一局起生效。",
+                    680,787,17,LIGHT);
+        } else {
+            label(g,preview.title()+"  ·  点开详情",68,787,18,GOLD);
+            for (int i=0; i<2; i++) {
+                Talent talent=Talent.of(preview,i);
+                int x=315+483*i;
+                label(g,talent.title(),x,787,17,LIGHT);
+                left(g,"上限 "+talent.maxRank()+" 级",x+146,787,16,MUTE);
+                coin(g,x+249,787,9);
+                label(g,talent.cost(0)+" 金币起",x+265,787,16,GOLD);
+            }
+        }
     }
 
     private void branch(Graphics2D g,Branch branch,int x,int y,Loadout loadout) {
@@ -165,20 +188,23 @@ final class AtlasPages {
     }
 
     private void enemies(Graphics2D g) {
+        int found=0;
         for(EnemyType t:EnemyType.values()) {
             int i=t.ordinal(), x=60+i%3*420, y=203+i/3*188;
-            box(g,x,y,400,171,18,grad(y,171,PANEL,DEEP),EDGE);
-            Color hue=switch(t) {
-                case DRUM, BOSS -> ROSE;
-                case HEX, WISP -> c(0xE1B2FF);
-                case MOTH, BAT -> ICE;
-                default -> MINT;
-            };
+            if (!app.book.known(t)) {
+                concealed(g,t,x,y);
+                continue;
+            }
+            found++;
+            boolean hot=ui.over(x,y,400,171);
+            ui.add(x,y,400,171,() -> app.inspect(t,null));
+            box(g,x,y,400,171,18,grad(y,171,hot?c(0x24526A):PANEL,DEEP),hot?GOLD:EDGE);
+            Color hue=FieldGuide.tint(t);
             glow(g,x+63,y+73,61,alpha(hue,46));
             Art.enemy(g,t,x+62,y+73,96,app.time,false);
             label(g,t.title(),x+126,y+32,22,LIGHT);
             right(g,t.flying()?"飞行":t==EnemyType.BOSS?"首领":"地面",x+376,y+32,16,hue);
-            left(g,t.description(),x+126,y+68,16,MUTE);
+            left(g,t.description(),x+126,y+68,15,MUTE);
             String defense="护甲 "+number(t.armor());
             if (!t.resistance().isEmpty()) defense+="     "+t.resistance();
             if (t==EnemyType.MOTH) defense+="     护盾";
@@ -188,8 +214,37 @@ final class AtlasPages {
             mid(g,"速度 "+number(t.speed()),x+200,y+148,16,MUTE);
             right(g,"突破扣 "+t.leak(),x+377,y+148,16,ROSE);
         }
-        mid(g,"以上为基础数值。护甲按次抵伤，抗性按比例减伤。优先用物理塔打月光蛾，用魔法塔打咒藤巫。",
-                680,786,17,LIGHT);
+        int total=EnemyType.values().length;
+        label(g,"已发现   "+found+" / "+total,61,148,18,found==total?GOLD:MINT);
+        for(int i=0; i<total; i++) {
+            box(g,61+i*21,167,17,5,2,i<found?MINT:EDGE,null);
+        }
+        String tip=found==total ? "全部收集完成！点击任一怪物查看特殊能力与应对方法。" :
+                "实战中遇到怪物即可点亮图鉴。点击已发现的怪物，查看能力和应对方法。";
+        mid(g,tip,680,786,17,LIGHT);
+    }
+
+    private void concealed(Graphics2D g,EnemyType t,int x,int y) {
+        box(g,x,y,400,171,18,grad(y,171,c(0x172F45),DEEP),EDGE);
+        label(g,"0"+(t.ordinal()+1),x+19,y+25,15,MUTE);
+        lock(g,x+372,y+25);
+        glow(g,x+200,y+69,85,alpha(ICE,92));
+        g.drawImage(shadows.computeIfAbsent(t,AtlasPages::silhouette),x+126,y-4,null);
+        mid(g,"?",x+200,y+68,29,LIGHT);
+        mid(g,"尚未发现",x+200,y+142,17,MUTE);
+    }
+
+    /** 与实战使用同一张角色图。只替换已有像素的颜色，保留角色特有的轮廓。 */
+    private static BufferedImage silhouette(EnemyType type) {
+        BufferedImage image=new BufferedImage(148,148,BufferedImage.TYPE_INT_ARGB_PRE);
+        Graphics2D g=image.createGraphics();
+        quality(g);
+        Art.enemy(g,type,74,74,113,0,false);
+        g.setComposite(AlphaComposite.SrcIn);
+        g.setColor(SKY);
+        g.fillRect(0,0,148,148);
+        g.dispose();
+        return image;
     }
 
     // 练习只使用普通地图的一个真实塔位。通过原有的吸附和部署算法预览站位。

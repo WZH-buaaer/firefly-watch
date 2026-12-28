@@ -20,6 +20,13 @@ public final class ForestMusic implements AutoCloseable {
     private volatile boolean unavailable;
     private volatile boolean requested;
     private boolean mutedByWindow;
+    private volatile int volume = 100;
+
+    public synchronized void volume(int percent) {
+        if (closed || volume == percent) return;
+        volume = Math.max(0,Math.min(100,percent));
+        if (requested) submit();
+    }
     private boolean closed;
 
     public static InputStream stream() throws IOException {
@@ -50,12 +57,13 @@ public final class ForestMusic implements AutoCloseable {
     private void submit() {
         boolean play = requested && !mutedByWindow;
         worker.execute(() -> {
-            if (!play) {
+            if (!play || volume == 0) {
                 if (clip != null) clip.stop();
                 return;
             }
             try {
                 if (clip == null) open();
+                applyVolume();
                 if (!clip.isRunning()) clip.loop(Clip.LOOP_CONTINUOUSLY);
             } catch (UnsupportedAudioFileException | LineUnavailableException | IOException | RuntimeException ex) {
                 unavailable = true;
@@ -69,10 +77,17 @@ public final class ForestMusic implements AutoCloseable {
              AudioInputStream audio = AudioSystem.getAudioInputStream(source)) {
             clip = AudioSystem.getClip();
             clip.open(audio);
-            if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
-                FloatControl gain = (FloatControl)clip.getControl(FloatControl.Type.MASTER_GAIN);
-                gain.setValue(Math.min(gain.getMaximum(),Math.max(gain.getMinimum(),-4f)));
-            }
+        }
+    }
+
+    private void applyVolume() {
+        if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+            FloatControl gain = (FloatControl)clip.getControl(FloatControl.Type.MASTER_GAIN);
+            float db = (float)(-4 + 20 * Math.log10(Math.max(1,volume)/100.0));
+            gain.setValue(Math.min(gain.getMaximum(),Math.max(gain.getMinimum(),db)));
+        } else if (clip.isControlSupported(FloatControl.Type.VOLUME)) {
+            FloatControl level=(FloatControl)clip.getControl(FloatControl.Type.VOLUME);
+            level.setValue(Math.min(level.getMaximum(),Math.max(level.getMinimum(),volume/100f)));
         }
     }
 

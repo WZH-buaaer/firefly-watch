@@ -2,6 +2,7 @@ package firefly.engine;
 
 import firefly.data.Branch;
 import firefly.data.Point;
+import firefly.data.Talent;
 import firefly.data.TowerType;
 
 /**
@@ -24,6 +25,7 @@ public final class Tower {
     private boolean flip;
     private boolean cursed;
     private Branch branch;
+    private final int[] ranks = new int[2];
     private int volleys;
     private Point rally;
     private int commandTime;
@@ -71,6 +73,21 @@ public final class Tower {
 
     public Branch branch() {
         return branch;
+    }
+
+    public int rank(int index) {
+        return ranks[index];
+    }
+
+    /** 编制人数包含等待复活的守卫。 */
+    public int guardCount() {
+        if (type != TowerType.CAMP) return 0;
+        return branch == Branch.SHIELD ? Talent.RECRUIT.value(rank(0)) : 2;
+    }
+
+    void train(int index, int price) {
+        ranks[index]++;
+        spent += price;
     }
 
     public boolean cursed() {

@@ -2,6 +2,7 @@ package firefly.engine;
 
 import firefly.data.Branch;
 import firefly.data.Point;
+import firefly.data.Talent;
 
 /**
  * 士兵属于一座兵营。复活、移动、攻击和反击各自计时，改变集结点不会刷新攻击间隔。
@@ -17,6 +18,7 @@ public final class Guard {
     private double hp;
     private int cooldown;
     private int respawn;
+    private int regenClock;
     private boolean deploying;
 
     Guard(Tower camp, int index, boolean ready) {
@@ -42,9 +44,9 @@ public final class Guard {
     }
 
     private Point formation() {
-        // 两侧各一人，橡盾卫队的新兵站在前排。
-        int offsetX = index == 2 ? -18 : 8;
-        int offsetY = index == 2 ? 0 : index == 0 ? -17 : 17;
+        // 三名前卫保持原有阵形，扩编后的两名增援分别守在侧后方。
+        int offsetX = index == 2 ? -18 : index >= 3 ? 36 : 8;
+        int offsetY = index == 2 ? 0 : index == 0 || index == 3 ? -17 : 17;
         return new Point(camp.rally().x() + offsetX, camp.rally().y() + offsetY);
     }
 
@@ -53,6 +55,7 @@ public final class Guard {
         hp = maxHp();
         cooldown = 0;
         respawn = 0;
+        regenClock = 0;
         deploying = !ready;
         position = ready ? formation() : camp.center();
     }
@@ -75,6 +78,19 @@ public final class Guard {
 
     void restore(double amount) {
         if (alive()) hp = Math.min(maxHp(), hp + amount);
+    }
+
+    private boolean protectedByOak() {
+        return camp.branch() == Branch.SHIELD && camp.rank(1) > 0;
+    }
+
+    /** 按每名士兵的存活时间独立计时，调兵不刷新，死亡期间不累积。 */
+    boolean regenerate() {
+        if (!alive() || !protectedByOak() || ++regenClock < 2 * Game.TICKS_PER_SECOND) return false;
+        regenClock = 0;
+        if (hp >= maxHp()) return false;
+        restore(maxHp() * Talent.OAK.ratio(camp.rank(1)));
+        return true;
     }
 
     /** 返回 true 表示已部署，可接受本帧的作战任务。 */
@@ -115,8 +131,8 @@ public final class Guard {
             engaged = enemy;
             return true;
         }
-        double offsetX = index == 2 ? -24 : 14;
-        double offsetY = index == 2 ? 0 : index == 0 ? -19 : 19;
+        double offsetX = index == 2 ? -24 : index >= 3 ? -10 : 14;
+        double offsetY = index == 2 ? 0 : index == 0 || index == 3 ? -19 : 19;
         if (close > 29 * 29) {
             walk(new Point(enemy.x() + offsetX, enemy.y() + offsetY));
             return false;
@@ -142,7 +158,10 @@ public final class Guard {
             case DRUM, HEX, SHAMAN -> 18;
             default -> 14;
         };
-        hp = Math.max(0, hp - (double)retaliation / Game.TICKS_PER_SECOND);
+        // 现有敌人的接触反击均视作物理伤害。
+        double taken = (double)retaliation / Game.TICKS_PER_SECOND;
+        if (protectedByOak()) taken *= 0.9;
+        hp = Math.max(0, hp - taken);
         if (hp == 0) {
             release();
             respawn = RESPAWN_TICKS;

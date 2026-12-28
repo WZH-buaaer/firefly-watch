@@ -51,7 +51,7 @@ final class Barracks {
         Point post = nearest(camp,null);
         if (post == null) return false;
         camp.rally(post);
-        for (int i=0; i<2; i++) {
+        for (int i=0; i<camp.guardCount(); i++) {
             guards.add(new Guard(camp,i,game.phase() == Phase.READY));
         }
         return true;
@@ -71,9 +71,12 @@ final class Barracks {
         for (Guard guard : guards) {
             if (guard.camp() == camp) guard.restore(guard.maxHp()-old);
         }
-        if (camp.branch()==Branch.SHIELD) {
-            guards.add(new Guard(camp,2,game.phase() == Phase.READY));
-        }
+        if (camp.branch() == Branch.SHIELD) reinforce(camp);
+    }
+
+    /** 新兵只在备战时直接就位。其余士兵保留原生命、攻击冷却和拦截状态。 */
+    void reinforce(Tower camp) {
+        guards.add(new Guard(camp, camp.guardCount() - 1, game.phase() == Phase.READY));
     }
 
     void rally(Tower camp, Point point) {
@@ -103,6 +106,9 @@ final class Barracks {
 
     void advance(Combat combat) {
         for (Guard guard : guards) {
+            if (guard.regenerate()) {
+                game.emit(Fx.area(Fx.Kind.HEAL, guard.x(), guard.y(), 20));
+            }
             if (!guard.mobilize()) continue;
             Tower camp = guard.camp();
             Enemy target = acquire(guard,combat.enemies());
