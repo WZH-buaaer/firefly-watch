@@ -4,7 +4,7 @@
 
 [下载完整项目 ZIP](https://github.com/WZH-buaaer/firefly-watch/releases/download/v2.1.0/firefly-watch-2.1.0.zip) · [单独下载游戏 JAR](https://github.com/WZH-buaaer/firefly-watch/releases/download/v2.1.0/Firewatch.jar) · [发行页](https://github.com/WZH-buaaer/firefly-watch/releases/tag/v2.1.0)
 
-[课程设计报告](docs/萤火守夜人-v2.0-课程设计报告.docx) · [演示与答辩提纲](docs/演示与答辩提纲.md) · [版本记录](CHANGELOG.md)
+[课程设计报告](docs/萤火守夜人-v2.1-课程设计报告.docx) · [演示与答辩提纲](docs/演示与答辩提纲.md) · [版本记录](CHANGELOG.md)
 
 ![紫雾沼泽实战画面](docs/实战画面.png)
 
