@@ -60,7 +60,7 @@ public final class InterfaceTest {
             render("guide");
             click(680,147);
             render("monsters");
-            click(898,147);
+            click(791,147);
             click(408,310);
             render("drill");
             check(ui.book.current()==null && ui.book.rounds()==0,"兵营演练不会生成战绩");
@@ -133,7 +133,7 @@ public final class InterfaceTest {
 
     private void testCamp(ForestPanel ui) {
         ui.start(1);
-        click(1140,455);
+        click(1140,367);
         click(322,368);
         Tower camp=ui.game.tower(1);
         check(camp!=null && camp.type()==TowerType.CAMP && ui.game.guards().size()==2,"建造兵营");
@@ -266,7 +266,7 @@ public final class InterfaceTest {
                 testInterface(folder);
                 testReplay(folder);
                 drawLateWave(folder);
-                System.out.println("InterfaceTest passed: waves, branches, rally, command, save, replay, four full games");
+                System.out.println("InterfaceTest passed: waves, branches, rally, command, save, replay, all maps");
             } finally {
                 Files.deleteIfExists(folder.resolve(Archive.FILE));
                 Files.deleteIfExists(folder.resolve(Archive.BACKUP));

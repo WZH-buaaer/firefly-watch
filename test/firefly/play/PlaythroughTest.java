@@ -35,13 +35,15 @@ public final class PlaythroughTest {
             {7, 1, 0, 10, 4, 3, 9, 8},
             {4, 5, 11, 12, 7, 8, 6, 0},
             {1, 11, 4, 2, 5, 8, 0, 9},
-            {9, 5, 4, 8, 2, 7, 3, 6}
+            {9, 5, 4, 8, 2, 7, 3, 6},
+            {0, 8, 4, 6, 5, 7, 1, 2}
     };
     private static final TowerType[][] PLANTS = {
             {MORTAR, BUD, SPARK, CAMP, BUD, MORTAR, BUD, FROST},
             {MORTAR, BUD, BUD, CAMP, BUD, MORTAR, BUD, SPARK},
             {SPARK, BUD, BUD, CAMP, BUD, SPARK, BUD, FROST},
-            {MORTAR, BUD, FROST, CAMP, BUD, MORTAR, BUD, MORTAR}
+            {MORTAR, BUD, FROST, CAMP, BUD, MORTAR, BUD, MORTAR},
+            {BUD, BUD, SPORE, PRISM, MORTAR, FROST, FROST, BUD}
     };
     // 同一位置第一次出现时建造，此后再出现就升级。金币不足则等下波再试。
     private static final int[] PURCHASES = {
@@ -103,11 +105,13 @@ public final class PlaythroughTest {
         if (game.tower(slot).level()==2) {
             // 只使用新玩家已有的路线，测试不借用账号中已经解锁的进阶权限。
             Branch path = switch (type) {
-                case BUD -> position==1 ? Branch.RANGER : Branch.THORN;
+                case BUD -> game.stage().id()!=5 && position==1 ? Branch.RANGER : Branch.THORN;
                 case MORTAR -> Branch.VOLCANO;
                 case SPARK -> Branch.STORM;
                 case CAMP -> Branch.SHIELD;
                 case FROST -> Branch.GLACIER;
+                case SPORE -> Branch.MIASMA;
+                case PRISM -> Branch.AURORA;
             };
             return session.submit(SPECIALIZE,slot,path.ordinal());
         }
@@ -124,7 +128,7 @@ public final class PlaythroughTest {
         throw new AssertionError("出现未知遗物");
     }
 
-    /** 六只以上时冻结全场。枚举敌人位置，流星雨至少能覆盖四只时再释放。 */
+    /** 蛾皇波留霜之息打断蓄力，其余波次六只以上就冻结。流星雨至少覆盖四只才释放。 */
     private static void useSkills(Session session) {
         Game game = session.game();
         for (Tower camp : game.towers()) {
@@ -133,7 +137,9 @@ public final class PlaythroughTest {
                 session.submit(COMMAND,camp.slot(),0);
             }
         }
-        if (game.enemies().size() >= 6 && game.cooldown(Skill.FREEZE) == 0) {
+        boolean ritualWave=game.stage().id()==5 && (game.wave()==6 || game.wave()==10);
+        boolean freeze=ritualWave ? game.enemies().stream().anyMatch(Enemy::charging) : game.enemies().size()>=6;
+        if (freeze && game.cooldown(Skill.FREEZE) == 0) {
             check(session.submit(FREEZE, 0, 0), "全场冻结失败");
         }
         if (game.enemies().size() < 4 || game.cooldown(Skill.NOVA) > 0) {

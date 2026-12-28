@@ -196,6 +196,9 @@ public final class ReplayProbe {
                     && a.flip() == b.flip(), "敌人位置或类型不一致，索引 " + i);
             check(a.hp() == b.hp() && a.maxHp() == b.maxHp() && a.shielded() == b.shielded()
                     && a.slowed() == b.slowed() && a.frozen() == b.frozen(), "敌人状态不一致，索引 " + i);
+            check(a.poisonStacks()==b.poisonStacks() && a.chargeTicks()==b.chargeTicks()
+                    && a.phaseNumber()==b.phaseNumber() && a.empowered()==b.empowered()
+                    && a.rushing()==b.rushing(), "中毒、冲锋或首领阶段不一致");
             check(a.blocked()==b.blocked() && a.inspired()==b.inspired()
                     && a.burning()==b.burning() && a.silenced()==b.silenced(),"怪物光环或状态不一致");
         }

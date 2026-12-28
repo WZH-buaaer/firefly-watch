@@ -22,6 +22,8 @@ final class Specialists {
             case CLUSTER -> hive(p);
             case STORM -> storm(p);
             case ECLIPSE -> eclipse(p);
+            case MIASMA, BLIGHT -> GardenFlowers.spore(p, 3, branch);
+            case SUNLANCE, AURORA -> GardenFlowers.prism(p, 3, branch);
             case SHIELD, HUNTER -> throw new IllegalArgumentException("兵营进阶由 WatchPost 渲染");
         }
     }

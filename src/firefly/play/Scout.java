@@ -113,6 +113,17 @@ public final class Scout {
         double reach = 0, score = 0;
         double radius = game.range(type,1);
         double dps = game.damage(type,1)*Game.TICKS_PER_SECOND/game.interval(type,1);
+        // 孢子按一层毒生效两跳估值。射程相交时，棱光花有机会在毒消散前引爆。
+        if (type == TowerType.SPORE) dps += type.power(1) * 2;
+        if (type == TowerType.PRISM) {
+            for (Tower other : game.towers()) {
+                if (other.type() == TowerType.SPORE &&
+                        game.stage().slots().get(other.slot()).distance(center) < radius + game.range(other.type(),other.level())) {
+                    dps += type.power(1) * Game.TICKS_PER_SECOND / game.interval(type,1);
+                    break;
+                }
+            }
+        }
         // 新兵营的范围取决于自动集结点、士兵的警戒圈和两名初始守卫。
         // 不能把任意调兵时的部署半径当成全程可输出的距离。
         if (type == TowerType.CAMP) {
@@ -138,6 +149,8 @@ public final class Scout {
         double density = Math.min(2.0,(lane.count()-1)/Math.max(1,lane.seconds()));
         double resistance = type.magic() ? lane.magicResistance() : lane.physicalResistance();
         double rating = switch (type) {
+            case SPORE -> 1 + .65*armor - .40*fast;
+            case PRISM -> 1 + .30*armor + .10*fast;
             case BUD -> 1 - .65*armor;
             case MORTAR -> 1 + .48*density + .32*armor;
             case FROST -> 1.35 + 1.15*fast;

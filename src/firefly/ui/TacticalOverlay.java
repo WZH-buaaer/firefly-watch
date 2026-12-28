@@ -22,10 +22,11 @@ final class TacticalOverlay {
             case DRUM -> 120;
             case HEX -> 155;
             case SHAMAN -> 95;
+            case WICK -> Enemy.BARRIER_RADIUS;
             default -> 0;
         };
         if(radius==0) return;
-        Color tint=enemy.type()==EnemyType.HEX?CURSE:enemy.type()==EnemyType.DRUM?WARM:MINT;
+        Color tint=enemy.type()==EnemyType.WICK?ICE:enemy.type()==EnemyType.HEX?CURSE:enemy.type()==EnemyType.DRUM?WARM:MINT;
         int x=(int)enemy.x(), y=(int)enemy.y();
         if(Math.hypot(x-mouseX,y-mouseY)<32) {
             disk(g,x,y,radius,alpha(tint,38));
@@ -42,6 +43,26 @@ final class TacticalOverlay {
             line(g,x-13,y+19,x+13,y+19,4.2f,DEEP);
             line(g,x-13,y+19,x+13,y+19,2,MINT);
             for(int offset:new int[]{-9,0,9}) line(g,x+offset,y+14,x+offset,y+23,2.5f,MINT);
+        }
+        if(enemy.poisonStacks()>0) {
+            int left=x+width/2+7;
+            for(int i=0;i<enemy.poisonStacks();i++) {
+                disk(g,left+8*i,top+2,4.5,DEEP);
+                disk(g,left+8*i,top+2,3.1,c(0xABF552));
+            }
+        }
+        if(enemy.rushing() || enemy.empowered()) {
+            int sign=enemy.flip()?1:-1;
+            Color tint=enemy.rushing()?WARM:c(0xFDB1FF);
+            for (int j=-1;j<=1;j++)
+                line(g,x+sign*18,y+j*8,x+sign*(39-6*Math.abs(j)),y+j*8,3,alpha(tint,212));
+        }
+        if(enemy.charging()) {
+            double f=1-enemy.chargeTicks()/(double)Enemy.CHARGE_DURATION;
+            ring(g,x,y,55,alpha(DEEP,206));
+            g.setColor(GOLD);
+            g.setStroke(new BasicStroke(4f));
+            g.draw(new Arc2D.Double(x-55,y-55,110,110,90,-360*f,Arc2D.OPEN));
         }
         int at=x-width/2-8;
         if (enemy.inspired()) {
@@ -62,12 +83,50 @@ final class TacticalOverlay {
 
     static String effects(Enemy e) {
         StringBuilder hint=new StringBuilder(e.type().resistance());
+        if (e.poisonStacks()>0) hint.append("   中毒 ×").append(e.poisonStacks());
+        if (e.charging()) hint.append("   蓄力中");
+        if (e.rushing()) hint.append("   冲锋");
+        if (e.empowered()) hint.append("   蚀日加速");
         if (e.silenced()) hint.append("   沉默");
         if (e.blocked()) hint.append("   遭拦截");
         if (e.inspired()) hint.append("   鼓舞");
         if (e.frozen()) hint.append("   冻结");
         if (e.burning()) hint.append("   灼烧");
         return hint.toString();
+    }
+
+    /** 位置在日环上方的留白区。倒计时直接读取战斗帧，暂停、回放与三倍速一致。 */
+    static void regent(Graphics2D g, Game game, boolean replay, double time) {
+        if (game.stage().id()!=5) return;
+        for(Enemy e:game.enemies()) {
+            if(e.type()!=EnemyType.REGENT) continue;
+            boolean charge=e.charging();
+            boolean ready=game.cooldown(Skill.FREEZE)==0;
+            Color edge=charge ? GOLD : c(0xC7A6F4);
+            int t=e.chargeTicks();
+            box(g,263,12,474,71,16,alpha(SKY,236),alpha(edge,charge?(int)(201+54*Math.cos(time*10)):164));
+            Art.enemy(g,e.type(),302,47,62,time,false);
+            label(g,e.type().title(),345,32,18,edge);
+            left(g,"阶段 "+e.phaseNumber(),438,32,14,MUTE);
+            right(g,(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp()),718,32,15,LIGHT);
+            box(g,345,48,372,6,3,DEEP,null);
+            box(g,345,48,(int)Math.ceil(372*e.hp()/e.maxHp()),6,3,edge,null);
+            for(int percent:new int[]{35,70}) {
+                int notch=345+372*percent/100;
+                line(g,notch,46,notch,56,4,DEEP);
+                line(g,notch,46,notch,56,1.5f,LIGHT);
+            }
+            String note=e.empowered()?"蚀日生效    敌群获盾，移速提高 35%":
+                    e.phaseNumber()==3?"最后阶段    集中火力阻止蛾皇抵达灯屋":
+                    "下次蓄力   "+(e.phaseNumber()==1?"70%":"35%")+" 生命    预留冻结或沉默";
+            if(charge) {
+                int tenths=(t*10+Game.TICKS_PER_SECOND-1)/Game.TICKS_PER_SECOND;
+                note="蚀日蓄力   "+tenths/10+"."+tenths%10+" 秒    "+
+                        (replay?"冻结或沉默可打断":ready?"按 E 打断！":"霜之息冷却中，可用沉默打断");
+            }
+            left(g,note,345,68,15,charge?GOLD:e.empowered()?ROSE:LIGHT);
+            return;
+        }
     }
 
     static void curse(Graphics2D g,int x,int y) {

@@ -32,7 +32,19 @@ public enum TowerType {
     CAMP("巡林兵营", "派兵拦路，可调整集结点",
             new Rank(100, 188, 11, 30, 68),
             new Rank(105, 204, 18, 26, 90),
-            new Rank(185, 220, 26, 22, 124));
+            new Rank(185, 220, 26, 22, 124)),
+
+    // power 表示每层毒素每半秒的伤害，最多叠加三层。
+    SPORE("毒孢菇", "叠毒三层，持续伤害三秒",
+            new Rank(90, 166, 8, 28, 4),
+            new Rank(100, 181, 15, 24, 6),
+            new Rank(175, 196, 24, 20, 9)),
+
+    // power 表示每引爆一层毒素附加的魔法伤害。
+    PRISM("棱光花", "优先照射带毒敌人，引爆毒层",
+            new Rank(120, 182, 22, 35, 15),
+            new Rank(125, 198, 43, 30, 24),
+            new Rank(210, 215, 69, 26, 36));
 
     private record Rank(int price, double range, double damage, int attackTicks, double power) {
     }
@@ -61,7 +73,7 @@ public enum TowerType {
 
     /** 普通攻击分为物理与魔法两种。特殊分支可绕过部分防御。 */
     public boolean magic() {
-        return this == FROST || this == SPARK;
+        return this == FROST || this == SPARK || this == SPORE || this == PRISM;
     }
 
     /** 传入升级前的等级。满级时没有下一笔花费。 */

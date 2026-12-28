@@ -5,7 +5,7 @@ import java.awt.geom.Path2D;
 
 import static firefly.art.Brush.*;
 
-/** 不同关卡共享草木的轮廓，通过四组颜色表达季节变化。 */
+/** 关卡的地面、草木、灯火与路面色板。 */
 final class Grove {
     record Palette(int floor, int grass, int shade, int pine, int leaf, int rim, int bloom,
                    int soil, int sand) { }
@@ -18,6 +18,8 @@ final class Grove {
                     0x4781A1, 0xC0F9FE, 0xE5B1FF, 0x646599, 0xB0BDDF);
             case 4 -> new Palette(0x201D42, 0x455483, 0x1A1538, 0x31316D,
                     0x795299, 0xF8ABED, 0x9EFCF6, 0x84608C, 0xD2A3C9);
+            case 5 -> new Palette(0x16334A, 0x286266, 0x172137, 0x154856,
+                    0x258779, 0x78DBB6, 0xFFD269, 0xB16D4F, 0xE8B274);
             default -> new Palette(0x153943, 0x338269, 0x0D2136, 0x134452,
                     0x22705E, 0x87C478, 0xF8DA6B, 0x855A50, 0xD69B69);
         };

@@ -93,9 +93,16 @@ public final class Art {
 
     public static void enemy(Graphics2D g, EnemyType type, int x, int y, double size,
                              double time, boolean flip) {
-        boolean flyer = type == EnemyType.MOTH || type == EnemyType.BAT;
-        boolean moving = flyer || type == EnemyType.DRUM || type == EnemyType.WISP;
-        double cycle = time * (flyer ? 13 : type == EnemyType.BOSS ? 4 : 7);
+        boolean flyer = type.flying();
+        boolean moving = flyer || type == EnemyType.DRUM || type == EnemyType.WISP
+                || type == EnemyType.RAM || type == EnemyType.WICK;
+        // 蛾皇翼幅比月光蛾大，拍翼周期更长。苔甲犀的步速则更快。
+        double cycle = time * switch (type) {
+            case BOSS -> 4;
+            case BAT, MOTH -> 13;
+            case RAM -> 11;
+            default -> 7;
+        };
         int wing = moving ? (int) Math.round(2 * Math.cos(cycle)) : 0;
         BufferedImage image = SPRITES.computeIfAbsent(new Frame(type, wing, pixels(g, size)),
                 key -> raster(key.pixels(), p -> Intruders.draw(p, type, wing)));

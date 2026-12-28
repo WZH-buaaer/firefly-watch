@@ -77,7 +77,7 @@ final class FirstWatch {
         glow(g,1084,698,37,alpha(accent,80));
         Art.enemy(g,type,1084,698,53,app.time,true);
         label(g,"初遇   "+type.title(),1120,687,18,accent);
-        left(g,type.flying()?"飞行  ·  越过拦截":type==EnemyType.BOSS?"首领  ·  可召唤":"地面  ·  可拦截",1120,713,14,MUTE);
+        left(g,type==EnemyType.REGENT?"首领  ·  飞行":type.flying()?"飞行  ·  越过拦截":type==EnemyType.BOSS?"首领  ·  可召唤":"地面  ·  可拦截",1120,713,14,MUTE);
         mid(g,FieldGuide.counter(type),1188,739,15,LIGHT);
         box(g,1063,758,(int)(250*left/SHOW_SECONDS),3,1,accent,null);
         ui.add(1049,665,278,104,() -> {
@@ -102,6 +102,7 @@ final class FirstWatch {
     void ready(Graphics2D g,Map<EnemyType,Integer> forecast) {
         Controls ui=app.controls;
         boolean teach=teaching();
+        boolean garden=app.game.stage().id()==5;
         label(g,teach?"初次守夜":"战前情报",1054,527,18,LIGHT);
         ui.button(g,1197,510,126,32,"撤销  Z",false,app.canUndo()?app::undo:null);
         box(g,1053,552,270,77,12,alpha(SKY,145),teach?GOLD:EDGE);
@@ -110,7 +111,9 @@ final class FirstWatch {
             int count=app.game.stage().routes().size();
             String lane=count==1?"单路进攻":"双路进攻";
             String tip="Tab 查看路线与布阵建议";
-            if(!fresh.isEmpty()) {
+            if(forecast.containsKey(EnemyType.REGENT)) tip="蛾皇蓄力时按 E 打断";
+            else if(app.game.stage().id()==5 && app.game.wave()==0) tip="先建毒孢菇，再配棱光花";
+            else if(!fresh.isEmpty()) {
                 tip="新敌  "+fresh.get(0).title();
                 if(fresh.size()==2) tip+="、"+fresh.get(1).title();
                 if(fresh.size()>2) tip+="等 "+fresh.size()+" 种";
@@ -133,19 +136,20 @@ final class FirstWatch {
         } else if(app.selected>=0 && app.game.tower(app.selected)==null) {
             title="选择防御塔";
             instruction="点击右侧能买得起的塔。";
-            outline(g,1053,143,270,65);
+            outline(g,1053,139,270,48);
         } else if(!app.game.towers().isEmpty()) {
             title="准备迎敌";
             instruction="点开始或按空格，试试 E 冻结。";
+            if (garden && app.game.towers().size()==1) instruction="让毒孢菇与棱光花射程重叠。";
             outline(g,1053,701,270,58);
         } else if(!scouted) {
             title="侦察第一波";
-            instruction="点下方侦察，或直接按 1 选射手。";
+            instruction=garden?"按 6 选毒孢菇，按 7 选棱光花。":"点下方侦察，或直接按 1 选射手。";
             outline(g,1053,641,270,49);
         } else {
             title="建造第一座塔";
-            instruction="按 1 选射手，再点击地图加号。";
-            outline(g,1053,143,270,65);
+            instruction=garden?"按 6 选毒孢菇，再点左侧弯道。":"按 1 选射手，再点击地图加号。";
+            outline(g,1053,garden?394:139,270,48);
         }
         label(g,title,1066,574,17,GOLD);
         right(g,"跳过",1311,574,14,ui.over(1256,552,66,40)?GOLD:MUTE);

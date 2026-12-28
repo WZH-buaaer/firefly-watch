@@ -18,13 +18,16 @@ import static java.nio.file.StandardCopyOption.*;
  */
 public final class Archive {
     private static final int MAGIC = 0x464C5931; // FLY1
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
+    private static final int V3 = 3;
     private static final int V2 = 2;
     private static final int LEGACY = 1;
-    private static final int OLD_MAPS = 3;
-    private static final int OLD_BADGES = 6;
-    public static final String FILE = "watch-v3.dat";
-    public static final String BACKUP = "watch-v3.bak";
+    // 早期格式没写入关卡数、难度名和勋章名。解码必须使用当时的数量与顺序。
+    private static final List<Badge> OLD_BADGES = List.of(Badge.FIRST, Badge.HANDS,
+            Badge.TEAM, Badge.BRIGHT, Badge.STILL, Badge.NIGHT);
+    private static final List<Difficulty> OLD_MODES = List.of(Difficulty.NORMAL, Difficulty.HARD);
+    public static final String FILE = "watch-v4.dat";
+    public static final String BACKUP = "watch-v4.bak";
     private static final int MAX_BYTES = 1_000_000;
     private final Path file;
     private final Path backup;
@@ -64,25 +67,30 @@ public final class Archive {
     }
 
     /**
-     * 只在没有 V3 主档和备份时导入。V2 没有专长指令，零专长的战斗规则不变，
-     * 因此保留断点和录像。V1 仍只迁移战绩、勋章和声音设置。原文件均保留。
+     * 只在没有 V4 主档和备份时导入。优先选择最新一代的主档或备份，
+     * 避免错误地用更早的档案覆盖进度。旧文件始终只读。
      */
     private Logbook importLegacy() {
-        boolean v2 = Files.exists(file.resolveSibling("watch-v2.dat"))
-                || Files.exists(file.resolveSibling("watch-v2.bak"));
-        List<String> candidates = v2 ? List.of("watch-v2.dat", "watch-v2.bak")
-                : List.of("watch.dat", "watch.bak");
-        for (String name : candidates) {
-            Path candidate = file.resolveSibling(name);
-            if (!Files.isRegularFile(candidate)) continue;
-            try {
-                Logbook profile = read(candidate, v2 ? V2 : LEGACY);
-                warning = v2 ? "已继承 2.0 战绩、断点与录像，保留原档案"
-                        : "已继承旧版战绩和勋章，原进度与录像留在旧档案";
-                return profile;
-            } catch (IOException | RuntimeException ex) {
-                warning = "旧版档案损坏，已保留原文件并新建档案";
+        for (int version = V3; version >= LEGACY; version--) {
+            String base = version == LEGACY ? "watch" : "watch-v" + version;
+            Path primary = file.resolveSibling(base + ".dat");
+            Path spare = file.resolveSibling(base + ".bak");
+            if (!Files.exists(primary) && !Files.exists(spare)) continue;
+            for (Path candidate : List.of(primary, spare)) {
+                if (!Files.isRegularFile(candidate)) continue;
+                try {
+                    Logbook profile = read(candidate, version);
+                    warning = switch (version) {
+                        case V3 -> "已继承 2.1 战绩、断点、录像和设置，保留原档案";
+                        case V2 -> "已继承 2.0 战绩、断点与录像，保留原档案";
+                        default -> "已继承旧版战绩和勋章，原进度与录像留在旧档案";
+                    };
+                    return profile;
+                } catch (IOException | RuntimeException ex) {
+                    warning = "旧版档案损坏，已保留原文件并新建档案";
+                }
             }
+            break;
         }
         return new Logbook();
     }
@@ -121,9 +129,10 @@ public final class Archive {
             out.writeInt(book.rounds());
             out.writeInt(book.victories());
             out.writeInt(book.kills());
-            for (Badge badge : Badge.values()) {
-                out.writeBoolean(book.badges().contains(badge));
-            }
+            // V4 将表的维度与枚举名写进档案，后续追加关卡、难度或勋章不会错读录像。
+            writeNames(out, book.badges().stream().sorted().toList());
+            out.writeInt(Atlas.size());
+            writeNames(out, List.of(Difficulty.values()));
             for (int map = 1; map <= Atlas.size(); map++) {
                 for (Difficulty mode : Difficulty.values()) {
                     Logbook.Best best = book.best(map, mode);
@@ -137,15 +146,34 @@ public final class Archive {
             out.writeBoolean(book.tips());
             out.writeByte(book.soundVolume());
             out.writeByte(book.musicVolume());
-            // 用枚举名记录已经遇到的怪物，新增怪物不会改变已有收集记录。
-            Set<EnemyType> known = book.discoveries();
-            out.writeInt(known.size());
-            for (EnemyType type : known) out.writeUTF(type.name());
+            writeNames(out, book.discoveries());
             CRC32 check = new CRC32();
             check.update(bytes.toByteArray());
             out.writeLong(check.getValue());
         }
         return bytes.toByteArray();
+    }
+
+    private static void writeNames(DataOutputStream out, Collection<? extends Enum<?>> values)
+            throws IOException {
+        out.writeInt(values.size());
+        for (Enum<?> value : values) out.writeUTF(value.name());
+    }
+
+    /** 保留文件中的排列次序，尤其是下方分数表的难度列顺序。 */
+    private static <E extends Enum<E>> Set<E> readNames(DataInputStream in, Class<E> type)
+            throws IOException {
+        int count = in.readInt();
+        if (count < 0 || count > type.getEnumConstants().length) {
+            throw new IOException("存档条目数量异常");
+        }
+        Set<E> result = new LinkedHashSet<>();
+        for (int i = 0; i < count; i++) {
+            if (!result.add(Enum.valueOf(type, in.readUTF()))) {
+                throw new IOException("存档条目重复");
+            }
+        }
+        return result;
     }
 
     private void writeRecording(DataOutputStream out, Recording value) throws IOException {
@@ -196,14 +224,26 @@ public final class Archive {
             int rounds = in.readInt();
             int wins = in.readInt();
             int kills = in.readInt();
-            Set<Badge> awards = EnumSet.noneOf(Badge.class);
-            int badgeCount = legacy ? OLD_BADGES : Badge.values().length;
-            for (int i = 0; i < badgeCount; i++) {
-                if (in.readBoolean()) awards.add(Badge.values()[i]);
+            Set<Badge> awards;
+            int maps;
+            Collection<Difficulty> modes;
+            if (expectedVersion <= V3) {
+                awards = EnumSet.noneOf(Badge.class);
+                for (Badge badge : OLD_BADGES) {
+                    if (in.readBoolean()) awards.add(badge);
+                }
+                maps = legacy ? 3 : 4;
+                modes = OLD_MODES;
+            } else {
+                awards = readNames(in, Badge.class);
+                maps = in.readInt();
+                modes = readNames(in, Difficulty.class);
             }
-            int maps = legacy ? OLD_MAPS : Atlas.size();
+            if (maps < 1 || maps > Atlas.size() || modes.isEmpty()) {
+                throw new IOException("战绩表的关卡数或难度数异常");
+            }
             for (int map = 1; map <= maps; map++) {
-                for (Difficulty mode : Difficulty.values()) {
+                for (Difficulty mode : modes) {
                     book.setBest(map, mode, new Logbook.Best(in.readInt(), in.readInt()));
                 }
             }
@@ -213,20 +253,12 @@ public final class Archive {
                 book.checkpoint(current);
             }
             book.restore(rounds, wins, kills, legacy ? null : last, awards);
-            if (expectedVersion == VERSION) {
+            if (expectedVersion >= V3) {
                 book.tutorialDone(in.readBoolean());
                 book.tips(in.readBoolean());
                 book.soundVolume(in.readUnsignedByte());
                 book.musicVolume(in.readUnsignedByte());
-                int count = in.readInt();
-                if (count < 0 || count > EnemyType.values().length) {
-                    throw new IOException("怪物图鉴数量异常");
-                }
-                for (int i = 0; i < count; i++) {
-                    if (!book.discover(EnemyType.valueOf(in.readUTF()))) {
-                        throw new IOException("怪物图鉴记录重复");
-                    }
-                }
+                for (EnemyType type : readNames(in, EnemyType.class)) book.discover(type);
             } else {
                 book.tutorialDone(rounds > 0 || current != null);
             }

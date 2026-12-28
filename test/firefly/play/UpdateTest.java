@@ -10,14 +10,18 @@ import firefly.engine.Game;
 import firefly.engine.Phase;
 import firefly.engine.Target;
 import firefly.store.Archive;
+import firefly.store.Badge;
 import firefly.store.Logbook;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
+import java.util.zip.GZIPInputStream;
 
 import static firefly.play.Order.Op.*;
 
@@ -32,6 +36,22 @@ public final class UpdateTest {
             "AAAAAAAAAAAABVNUQVJUAAAAAAAAAAAAAAO6AApTUEVDSUFMSVpFAAAACQAAAAEAAAO6AAVTVEFSVAAAAAAA" +
             "AAAAAQAAAAEABk5PUk1BTAAAAAAAAABkAAAAAAAABpIABExPU1QAAAACAAAAAAAAANMAAAAAAAAAZAAAAAIA" +
             "AAAAAAVTVEFSVAAAAAAAAAAAAAAD6AAFU1RBUlQAAAAAAAAAAAAAAACCEnOS";
+
+    // 由 2.1.0 发布版 JAR 实战生成，压缩后嵌入。前四关双难度全三星，
+    // 断点是第四关满编卫队，上一局录像为第四关困难胜利，包含七次专长训练。
+    private static final String V3_SAVE_GZIP =
+            "H4sIAAAAAAAACoWUTWjUQBTH/5NMst2ybe0Xq7UsLlgVb+1NUEp2N90Es5uSpF9+YKFXpQcFFbyIx170JIL2" +
+            "5LF3oSCevHhdhN700qKeVah4kJnJTpKZLS6EIb998/7/ee9lloKNeQAmCIAh8dgzhBDCyAWP/4crd8XaeCLW" +
+            "rX2x3jbEuvNMrK/+ivXoD1tZSgq7G0YdJwD/lX4AGAMmDmA7zcRfdQHYAEYBXAdwC5ibBTDJw63Gih+0AJTF" +
+            "dpZhZbkdOS23AK04caJEvsLcx3C87DZ9J/Bv9EMJ52qoPQK76YVhzMKoZGpY+ZKGRu7ldpYkU8PG97JjsPyU" +
+            "o9wxUtHxPcUz40Oc24kTtd0kZUTkjJwg2ODI8r8JlESO3y1kLCByYlTBsmgb9ZyolWsagLlFmGsh21oRj/Ea" +
+            "IO203b7eMaOIrEFNzKBaODyEvRS5Li9G/7cL2g1XHQBv+RuMQ737H/SN1JQbtwBjArB6ufaR1EJvwHxZPaUx" +
+            "qWWrpw/TY6nyHiC/gFJJ91JOihNBBFJyDYf6zuFtmb8tTlFZ0IewsjBg+inn+thVFjTlyqFU+SmKPPJS9zJ6" +
+            "nJ2CXRyUI32EjWKomAmOFNmxm1L2qZA99UWXnbjfjzLYZbQLTNZzJUjTT9bzR81g0R7jRA0eksGqwamLup2p" +
+            "73075JqwM72pqKS36vRmVgTWKKOITJGPIUW2ekdKPABIBFS3dSOnH+WqkDGZn12yBke5s6YDU4TmIGhnGRV7" +
+            "Zz5LezuiAjPvdHtn15WqMGk6gDN1wrm8qNLvkCFFezaRI/MRIEdArZ0rQ2q61lY0GKecqxp5RDOkyNae6wes" +
+            "fZJWzolPs361mJ78F6UXywlIMVF/IQUXRd3rB7qt8yXZnTcAfhNUm1zcigO/48JsOOzq8dwgAO2EiQc79pyO" +
+            "0wVthHEM2opWOjA9dx10zY+XWc7546+X/wGmM6/XOAgAAA==";
 
     private UpdateTest() {}
 
@@ -48,7 +68,7 @@ public final class UpdateTest {
         throw new AssertionError("非法参数被接受");
     }
 
-    private static void migration(Path dir) throws IOException {
+    private static void migrationV2(Path dir) throws IOException {
         Path original = dir.resolve("watch-v2.dat");
         Path oldBackup = dir.resolve("watch-v2.bak");
         byte[] old = Base64.getDecoder().decode(OLD_SAVE);
@@ -81,6 +101,83 @@ public final class UpdateTest {
         check(read.current().equals(book.current()) && read.last().equals(book.last()), "首次迁移后录像不一致");
         check(Arrays.equals(Files.readAllBytes(original), old)
                 && Arrays.equals(Files.readAllBytes(oldBackup), old), "修改了旧版文件");
+    }
+
+    private static void migrationV3(Path dir) throws IOException {
+        byte[] old;
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(
+                Base64.getDecoder().decode(V3_SAVE_GZIP)))) {
+            old = in.readAllBytes();
+        }
+        Path main = dir.resolve("watch-v3.dat");
+        Path spare = dir.resolve("watch-v3.bak");
+        Files.write(dir.resolve("watch-v2.dat"), Base64.getDecoder().decode(OLD_SAVE));
+        Files.write(main, new byte[]{42});
+        Files.write(spare, old);
+        Archive disk = new Archive(dir);
+        Logbook book = disk.load();
+        check(disk.warning().contains("2.1") && book.rounds() == 8 && book.victories() == 8
+                && book.kills() == 1562, "应优先采用 2.1 备份而非 2.0 主档");
+        Files.write(main, old);
+        check(new Archive(dir).load().current().equals(book.current()), "未能读取 2.1 主档");
+        disk.save(book);
+        check(Arrays.equals(Files.readAllBytes(main), old) && Arrays.equals(Files.readAllBytes(spare), old),
+                "迁移不应修改 2.1 文件");
+        Logbook read = new Archive(dir).load();
+        check(read.badges().equals(Set.of(Badge.FIRST, Badge.HANDS, Badge.TEAM, Badge.BRIGHT, Badge.NIGHT))
+                && read.unlockMask() == 15, "旧勋章或进阶权限丢失");
+        int[][] scores = {{9800,14700}, {17020,25530}, {23810,35715}, {39420,59130}, {0,0}};
+        for (int map = 1; map <= scores.length; map++) {
+            for (Difficulty mode : Difficulty.values()) {
+                Logbook.Best best = read.best(map, mode);
+                check(best.score() == scores[map-1][mode.ordinal()] && best.stars() == (map < 5 ? 3 : 0),
+                        "关卡战绩读写错位 " + map + " " + mode);
+            }
+        }
+        check(read.tutorialDone() && !read.tips() && read.music() && !read.sound()
+                && read.musicVolume() == 67 && read.soundVolume() == 23, "2.1 设置未保留");
+        Set<EnemyType> added = Set.of(EnemyType.RAM, EnemyType.WICK, EnemyType.REGENT);
+        for (EnemyType type : EnemyType.values()) {
+            check(read.known(type) != added.contains(type), "迁移后图鉴不正确 " + type);
+        }
+        Recording current = read.current();
+        Game game = new Session(current).game();
+        check(current.equals(book.current()) && current.map() == 4 && current.tick() == 4824
+                && current.wave() == 6 && current.uses(TRAIN) == 3 && current.unlockMask() == 15
+                && game.guards().size() == 5 && game.tower(4).rank(0) == 2 && game.tower(4).rank(1) == 1,
+                "2.1 断点的专长或守卫数量不一致");
+        Recording last = read.last();
+        check(last.equals(book.last()) && last.map() == 4 && last.difficulty() == Difficulty.HARD
+                && last.uses(TRAIN) == 7 && last.phase() == Phase.WON && last.score() == 59130
+                && last.agreesWith(new Playback(last).fastForward()), "2.1 专长录像无法复演");
+    }
+
+    private static void fifthStage(Path dir) throws IOException {
+        Archive disk = new Archive(dir);
+        Logbook book = disk.load();
+        Session next = new Session(Atlas.stage(5), Difficulty.NORMAL, 2026, book.unlockMask());
+        check(next.submit(BUILD, 0, TowerType.SPORE.ordinal())
+                && next.submit(BUILD, 1, TowerType.PRISM.ordinal()), "第五关新塔建造失败");
+        playWave(next);
+        Recording saved = next.snapshot();
+        check(!saved.finished(), "第五关第一波后应能继续");
+        book.checkpoint(saved);
+        for (EnemyType type : EnemyType.values()) book.discover(type);
+        disk.save(book);
+        Logbook read = new Archive(dir).load();
+        for (EnemyType type : EnemyType.values()) check(read.known(type), "新怪物图鉴未保存");
+        Session resumed = new Session(read.current());
+        check(saved.equals(resumed.snapshot()) && resumed.game().tower(0).type() == TowerType.SPORE
+                && resumed.game().tower(1).type() == TowerType.PRISM, "第五关新塔断点不一致");
+        while (resumed.game().phase() == Phase.READY) playWave(resumed);
+        Recording result = resumed.snapshot();
+        read.finish(result);
+        disk.save(read);
+        Logbook finished = new Archive(dir).load();
+        check(result.score() > 0 && finished.best(5, Difficulty.NORMAL).score() == result.score()
+                && finished.best(4, Difficulty.HARD).score() == 59130, "第五关战绩写入错误");
+        check(finished.current() == null && result.equals(finished.last())
+                && result.agreesWith(new Playback(finished.last()).fastForward()), "第五关新塔录像丢失");
     }
 
     private static void defaultsAndBounds() {
@@ -166,14 +263,19 @@ public final class UpdateTest {
         defaultsAndBounds();
         Path dir = Files.createTempDirectory("firefly-update-");
         try {
-            migration(dir);
+            migrationV2(dir);
             undoAndReplay(dir);
+            Files.deleteIfExists(dir.resolve(Archive.FILE));
+            Files.deleteIfExists(dir.resolve(Archive.BACKUP));
+            migrationV3(dir);
+            fifthStage(dir);
         } finally {
-            for (String file : List.of("watch-v2.dat", "watch-v2.bak", Archive.FILE, Archive.BACKUP)) {
+            for (String file : List.of("watch-v2.dat", "watch-v2.bak", "watch-v3.dat", "watch-v3.bak",
+                    Archive.FILE, Archive.BACKUP)) {
                 Files.deleteIfExists(dir.resolve(file));
             }
             Files.delete(dir);
         }
-        System.out.println("UpdateTest passed: V2 migration, settings, discoveries, undo, talent replay");
+        System.out.println("UpdateTest passed: V2/V3 migration, settings, discoveries, undo, talent replay, map 5");
     }
 }

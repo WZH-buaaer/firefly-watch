@@ -21,7 +21,10 @@ final class Effects {
         for (Fx fx:events) {
             double lifespan=switch(fx.kind()) {
                 case HIT -> .14;
-                case SPARK -> .24;
+                case SPARK, BEAM -> .24;
+                case SPORE -> fx.radius()<=15?.26:.48;
+                case BARRIER -> .38;
+                case BREAK, ECLIPSE -> 1.25;
                 case BUILD, NOVA, BLAST, FREEZE -> .44;
                 default -> .83;
             };
@@ -47,11 +50,25 @@ final class Effects {
                 case BLAST -> ACCENT[2];
                 case HEAL, BUILD -> MINT;
                 case LEAK -> ROSE;
+                case BEAM -> GOLD;
+                case SPORE -> c(0xB9F675);
+                case BARRIER, BREAK -> ICE;
+                case ECLIPSE, RITUAL -> c(0xFFA1E1);
             };
             Color fade=alpha(hue,(int)(255*(1-life)));
             switch(fx.kind()) {
                 case HIT -> star(g,x,y,17*(1-life),6,fade);
                 case SPARK -> lightning(g,fx,fade);
+                case BEAM -> beam(g,fx,life,fade);
+                case SPORE -> {
+                    double r=fx.radius()*(.3+.7*life);
+                    disk(g,x,y,r,alpha(hue,fade.getAlpha()/5));
+                    for(int i=0;i<7;i++) {
+                        double a=i*2.4+life;
+                        double d=r*(i%2==0?1:.65);
+                        disk(g,x+Math.cos(a)*d,y+Math.sin(a)*d-10*life,4-life*2,fade);
+                    }
+                }
                 case KILL, LEAK, HEAL, REWARD -> {
                     String str= switch(fx.kind()) {
                         case LEAK -> "-"+fx.amount();
@@ -74,8 +91,31 @@ final class Effects {
                             line(g,x+i*64,y,x+i*64+92,y-213,6,fade);
                         }
                     }
-                    scatter(g,x,y,life,fade,r+14);
+                    if(fx.kind()!=Fx.Kind.BARRIER) scatter(g,x,y,life,fade,r+14);
+                    if (fx.kind()==Fx.Kind.BREAK || fx.kind()==Fx.Kind.ECLIPSE) {
+                        String title=fx.kind()==Fx.Kind.BREAK?"打断成功":"蚀日 · 敌群获盾加速";
+                        int center=Math.max(114,Math.min(886,x)), top=(int)(y-77-22*life);
+                        box(g,center-106,top-17,212,34,12,alpha(SKY,fade.getAlpha()),fade);
+                        mid(g,title,center,top,18,fade);
+                    }
                 }
+            }
+        }
+    }
+
+    private void beam(Graphics2D g,Fx e,double life,Color glow) {
+        int a=glow.getAlpha();
+        boolean burst=e.amount()>0;
+        line(g,e.x(),e.y(),e.toX(),e.toY(),burst?14:9,alpha(glow,a/3));
+        line(g,e.x(),e.y(),e.toX(),e.toY(),burst?6:4,glow);
+        line(g,e.x(),e.y(),e.toX(),e.toY(),2,alpha(LIGHT,a));
+        star(g,e.toX(),e.toY(),(burst?27:14)*(1-life),4,alpha(LIGHT,a));
+        if(burst) {
+            Color spore=alpha(c(0xCCFF80),a);
+            scatter(g,(int)e.toX(),(int)e.toY(),life,spore,38);
+            for(int i=0;i<e.amount();i++) {
+                double angle=Math.PI*(i+1)/(e.amount()+1);
+                star(g,e.toX()+28*Math.cos(angle),e.toY()-28*Math.sin(angle),8,4,spore);
             }
         }
     }

@@ -24,6 +24,9 @@ final class Intruders {
             case DRUM -> drummer(p, wing);
             case HEX -> hex(p);
             case WISP -> wisp(p, wing);
+            case RAM -> CourtIntruders.ram(p, wing);
+            case WICK -> CourtIntruders.wick(p, wing);
+            case REGENT -> CourtIntruders.regent(p, wing);
         }
     }
 

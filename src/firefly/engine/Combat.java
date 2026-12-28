@@ -74,6 +74,7 @@ final class Combat {
         advanceShots();
         game.advanceGuards(this);
         summonWisps();
+        advanceRituals();
         for (Enemy enemy : enemies) {
             if (enemy.alive()) {
                 enemy.march();
@@ -87,6 +88,7 @@ final class Combat {
         for (Enemy enemy : enemies) {
             enemy.resetContacts();
             if (enemy.tickBurn()) game.emit(Fx.area(Kind.HIT,enemy.x(),enemy.y(),10));
+            if (enemy.tickPoison()) game.emit(Fx.area(Kind.SPORE,enemy.x(),enemy.y(),13));
         }
         for (Enemy source : enemies) {
             if (!source.canCast()) continue;
@@ -112,6 +114,40 @@ final class Combat {
             if (source.distanceSquared(tower.center().x(),tower.center().y()) <= CURSE_RADIUS*CURSE_RADIUS) {
                 tower.curse(true);
             }
+        }
+    }
+
+    /** 先让本帧冰冻、沉默和击杀生效。连蓄力的最后一帧也允许玩家打断。 */
+    private void advanceRituals() {
+        for (Enemy caster : enemies) {
+            if (!caster.alive()) continue;
+            if (caster.readyToWard()) wardNearby(caster);
+            if (caster.type() != EnemyType.REGENT) continue;
+            if (!caster.charging()) {
+                if (caster.beginRitual()) game.emit(Fx.area(Kind.RITUAL, caster.x(), caster.y(), 90));
+            } else if (caster.interruptRitual()) {
+                game.emit(Fx.area(Kind.BREAK, caster.x(), caster.y(), 88));
+            } else if (caster.finishRitual()) {
+                game.emit(Fx.area(Kind.ECLIPSE, caster.x(), caster.y(), 180));
+                for (Enemy ally : enemies) {
+                    if (!ally.alive()) continue;
+                    ally.empower();
+                    game.emit(Fx.area(Kind.BARRIER, ally.x(), ally.y(), 32));
+                }
+            }
+        }
+    }
+
+    /** 按稳定的出场次序授予单次护盾，已有护盾不占用本次名额。 */
+    private void wardNearby(Enemy caster) {
+        int remaining = 3;
+        for (Enemy ally : enemies) {
+            if (ally == caster || ally.type().boss()) continue;
+            if (ally.distanceSquared(caster.x(), caster.y()) > Enemy.BARRIER_RADIUS * Enemy.BARRIER_RADIUS)
+                continue;
+            if (!ally.grantShield()) continue;
+            game.emit(Fx.area(Kind.BARRIER, ally.x(), ally.y(), 32));
+            if (--remaining == 0) return;
         }
     }
 
@@ -154,6 +190,7 @@ final class Combat {
         double range = game.range(tower.type(), tower.level());
         double bestPriority = Double.POSITIVE_INFINITY;
         Enemy best = null;
+        boolean chosenPoisoned = false;
         for (Enemy candidate : enemies) {
             if (!candidate.alive() || excluded.contains(candidate)) {
                 continue;
@@ -162,8 +199,12 @@ final class Combat {
             if (squared > range * range) {
                 continue;
             }
+            // 棱光花先选可引爆的目标，同类之间仍遵循当前选敌规则。
+            boolean poisoned = tower.type() == TowerType.PRISM && candidate.poisonStacks() > 0;
+            if (chosenPoisoned && !poisoned) continue;
             double priority = tower.target().priority(candidate, squared);
-            if (priority < bestPriority) {
+            if (poisoned != chosenPoisoned || priority < bestPriority) {
+                chosenPoisoned = poisoned;
                 best = candidate;
                 bestPriority = priority;
             }
@@ -193,6 +234,8 @@ final class Combat {
         tower.firedAt(selected, game.interval(tower.type(), tower.level()));
         if (tower.type() == TowerType.SPARK) {
             chainLightning(tower, selected, damage);
+        } else if (tower.type() == TowerType.PRISM) {
+            prism(tower, selected, damage);
         } else {
             shots.add(new Shot(tower, selected, damage));
             if (tower.branch()==Branch.THORN) shootExtras(tower,selected,damage);
@@ -208,6 +251,35 @@ final class Combat {
             if (next==null) break;
             targets.add(next);
             shots.add(new Shot(tower, next, damage * BARB.ratio(tower.rank(1))));
+        }
+    }
+
+    /** 光束瞬时命中。普通光束被护盾抵消时毒层仍保留，光矛则先碎盾再引爆。 */
+    private void beam(Tower tower, double x, double y, Enemy target, double damage) {
+        boolean lance = tower.branch() == Branch.SUNLANCE;
+        int stacks = target.poisonStacks();
+        double perStack = lance ? FOCUS.value(tower.rank(0)) : tower.type().power(tower.level());
+        if (lance && target.shielded()) damage += SUNDER.value(tower.rank(1));
+        boolean landed = attack(tower, target, damage + stacks * perStack, null);
+        if (landed) {
+            target.clearPoison();
+            if (target.alive() && tower.branch() == Branch.AURORA) target.aurora(tower.rank(1));
+        }
+        game.emit(new Fx(Kind.BEAM, x, y, target.x(), target.y(), 0, landed ? stacks : 0));
+    }
+
+    /** 折射以主目标为圆心分散到近邻，不得重复命中同一目标。 */
+    private void prism(Tower tower, Enemy first, double damage) {
+        beam(tower, tower.center().x(), tower.center().y(), first, damage);
+        if (tower.branch() != Branch.AURORA) return;
+        int extra = MIRROR.value(tower.rank(0));
+        List<Enemy> hit = new ArrayList<>(1 + extra);
+        hit.add(first);
+        for (int i = 0; i < extra; i++) {
+            Enemy next = nearestUnhit(first.x(), first.y(), hit, 120);
+            if (next == null) break;
+            beam(tower, first.x(), first.y(), next, damage * .55);
+            hit.add(next);
         }
     }
 
@@ -261,8 +333,9 @@ final class Combat {
                 if (shot.type() == TowerType.MORTAR) {
                     explode(shot);
                 } else {
-                    attack(shot.owner(), shot.target(), shot.damage(), shot);
+                    boolean landed = attack(shot.owner(), shot.target(), shot.damage(), shot);
                     if (shot.branch()==Branch.TIDE) spreadIce(shot);
+                    if (landed && shot.branch() == Branch.MIASMA) spreadPoison(shot);
                 }
                 it.remove();
             }
@@ -293,11 +366,25 @@ final class Combat {
         }
     }
 
+    private void spreadPoison(Shot shot) {
+        int radius = BLOOM.value(shot.primary());
+        game.emit(Fx.area(Kind.SPORE, shot.x(), shot.y(), radius));
+        for (Enemy target : enemies) {
+            if (target == shot.target() || !target.alive()) continue;
+            if (target.distanceSquared(shot.x(), shot.y()) > radius * radius) continue;
+            // 传播只附加一层毒，仍会消耗邻近敌人挡住这次传播的护盾。
+            if (target.takeTowerHit(TowerType.SPORE, Branch.MIASMA, 0)) {
+                target.poison(shot.owner(), MIST.value(shot.secondary()));
+            }
+        }
+    }
+
     /** 直击读取当前专长，飞行弹只读取发射时的快照。目标状态以命中瞬间、附加新状态之前为准。 */
-    private void attack(Tower tower, Enemy enemy, double damage, Shot shot) {
+    private boolean attack(Tower tower, Enemy enemy, double damage, Shot shot) {
         Branch branch = shot == null ? tower.branch() : shot.branch();
         int primary = shot == null ? tower.rank(0) : shot.primary();
         int secondary = shot == null ? tower.rank(1) : shot.secondary();
+        boolean coldVenom = branch == Branch.BLIGHT && (enemy.frozen() || enemy.slowed());
         if (branch == Branch.RANGER) {
             double bonus = enemy.type().armor() > 0 ? HUNT.ratio(primary) : 0;
             if (enemy.hp() <= enemy.maxHp() * .35) bonus += FINISH.ratio(secondary);
@@ -308,14 +395,16 @@ final class Combat {
             damage *= 1 + KINDLE.ratio(secondary);
         } else if (branch == Branch.HUNTER && enemy.type().flying()) {
             damage *= 1 + SKY.ratio(primary);
+        } else if (coldVenom) {
+            damage *= 1 + FRACTURE.ratio(secondary);
         }
         game.emit(Fx.area(Kind.HIT, enemy.x(), enemy.y(), 12));
         if (!enemy.takeTowerHit(tower.type(),branch,damage)) {
-            return;
+            return false;
         }
         if (!enemy.alive()) {
             tower.creditKill();
-            return;
+            return true;
         }
         if (shot != null && tower.type() == TowerType.FROST) {
             int level = shot.level();
@@ -328,9 +417,15 @@ final class Combat {
         if (branch == Branch.VOLCANO) enemy.ignite(tower, primary);
         if (branch == Branch.ECLIPSE) enemy.silence(HUSH.value(primary));
         if (branch == Branch.HUNTER && secondary > 0) enemy.snare(secondary);
+        if (shot != null && tower.type() == TowerType.SPORE) {
+            double strength = coldVenom ? VENOM.value(primary) : tower.type().power(shot.level());
+            enemy.poison(tower, strength);
+            if (coldVenom) enemy.poison(tower, strength);
+        }
         if (game.owns(Relic.WINTER)) {
             enemy.chill();
         }
+        return true;
     }
 
     /** 没有任何可命中的目标则取消本次施法，外层不会消耗冷却。 */
@@ -341,6 +436,7 @@ final class Combat {
         if (skill == Skill.FREEZE) {
             for (Enemy enemy : enemies) {
                 enemy.freeze();
+                if (enemy.interruptRitual()) game.emit(Fx.area(Kind.BREAK, enemy.x(), enemy.y(), 88));
                 game.emit(Fx.area(Kind.FREEZE, enemy.x(), enemy.y(), 28));
             }
             return true;

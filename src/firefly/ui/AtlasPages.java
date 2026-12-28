@@ -20,7 +20,7 @@ import static firefly.ui.Ink.*;
 /** 选图与图鉴。只有演练页有独立的备战场景，不会影响实际存档和战绩。 */
 final class AtlasPages {
     private enum Tab {
-        TOWERS("防御塔与进阶"), ENEMIES("怪物与抗性"), GUARDS("兵营指挥");
+        TOWERS("防御塔与进阶"), ENEMIES("怪物与抗性"), GUARDS("兵营指挥"), TRIAL("蚀日演练");
         final String title;
         Tab(String title) { this.title = title; }
     }
@@ -44,7 +44,7 @@ final class AtlasPages {
             });
         }
         for (int i=0; i<Atlas.size(); i++) {
-            card(g,Atlas.stage(i+1),40+i*324);
+            card(g,Atlas.stage(i+1),38+i*259);
         }
         String tip = app.difficulty==Difficulty.NORMAL ?
                 "初次守夜可从荧草小径开始，按 Tab 查看布阵建议。" :
@@ -53,49 +53,57 @@ final class AtlasPages {
     }
 
     private void card(Graphics2D g,Stage stage,int x) {
-        boolean hot = ui.over(x,201,308,520);
+        boolean hot = ui.over(x,201,248,520);
+        boolean garden=stage.id()==5;
         Logbook.Best best = app.book.best(stage.id(),app.difficulty);
         int top = hot ? 201 : 207;
-        box(g,x,top+6,308,514,22,alpha(SKY,185),null);
-        box(g,x,top,308,514,22,grad(top,514,hot ? c(0x25516A):PANEL,DEEP),hot?GOLD:EDGE);
+        Color edge=hot?GOLD:garden?c(0xA28452):EDGE;
+        box(g,x,top+6,248,514,22,alpha(SKY,185),null);
+        box(g,x,top,248,514,22,grad(top,514,hot ? c(0x25516A):PANEL,DEEP),edge);
         Graphics2D a=(Graphics2D)g.create();
-        a.clip(new RoundRectangle2D.Double(x+10,top+10,288,199,26,26));
-        a.drawImage(app.mapImage(stage.id()),x+10,top+10,288,199,null);
+        a.clip(new RoundRectangle2D.Double(x+9,top+9,230,159,25,25));
+        a.drawImage(app.mapImage(stage.id()),x+9,top+9,230,159,null);
         a.dispose();
-        box(g,x+20,top+20,43,32,9,alpha(SKY,215),EDGE);
-        mid(g,"0"+stage.id(),x+42,top+36,17,LIGHT);
-        label(g,stage.name(),x+19,top+242,26,LIGHT);
-        stars(g,x+237,top+244,15,best.stars());
-
-        // 描述按语意断行，窄卡片也不会只把最后一个标点挤到下一行。
-        String description=stage.description();
-        int comma=description.indexOf('，');
-        if (comma>=0) {
-            left(g,description.substring(0,comma+1),x+20,top+282,17,MUTE);
-            left(g,description.substring(comma+1),x+20,top+307,17,MUTE);
-        } else {
-            left(g,description,x+20,top+294,15,MUTE);
+        box(g,x+16,top+15,40,29,9,alpha(SKY,223),EDGE);
+        mid(g,"0"+stage.id(),x+36,top+30,16,LIGHT);
+        if (garden) {
+            box(g,x+158,top+15,73,29,9,GOLD,null);
+            mid(g,"新首领",x+194,top+30,15,INK);
         }
-        label(g,stage.waves()+" 波",x+20,top+345,17,MINT);
-        coin(g,x+98,top+345,10);
-        label(g,""+stage.coins(),x+113,top+345,17,GOLD);
-        right(g,"最高分  "+best.score(),x+288,top+345,16,MUTE);
-        line(g,x+20,top+371,x+288,top+371,1,EDGE);
-
+        label(g,stage.name(),x+16,top+201,24,garden?GOLD:LIGHT);
+        stars(g,x+186,top+201,13,best.stars());
+        String[] description=stage.description().split("，",2);
+        left(g,description[0]+(description.length>1?"，":""),x+16,top+244,16,MUTE);
+        if (description.length>1) left(g,description[1],x+16,top+270,16,MUTE);
+        line(g,x+16,top+296,x+232,top+296,1,EDGE);
+        label(g,stage.waves()+" 波",x+17,top+323,17,MINT);
+        coin(g,x+169,top+323,10);
+        label(g,""+stage.coins(),x+187,top+323,17,GOLD);
+        left(g,"最高分",x+16,top+358,16,MUTE);
+        right(g,""+best.score(),x+228,top+358,17,LIGHT);
         List<TowerType> available=Loadout.towers(stage.id());
-        label(g,"可用",x+19,top+405,16,MUTE);
-        int span=220 / available.size();
+        int span=Math.min(41,222/available.size());
         for(int j=0;j<available.size();j++) {
-            Art.tower(g,available.get(j),1,x+67+span*j+span/2,top+404,45,app.time,false);
+            Art.tower(g,available.get(j),1,x+124-span*(available.size()-1)/2+span*j,top+404,span+5,app.time,false);
         }
         Runnable enter=() -> app.requestMap(stage.id());
-        ui.button(g,x+18,top+446,272,47,"进入林地",hot,enter);
-        ui.add(x,201,308,520,enter);
+        ui.button(g,x+15,top+446,218,47,garden?"挑战花庭":"进入林地",hot,enter);
+        ui.add(x,201,248,520,enter);
+    }
+
+    boolean inTrial() { return tab==Tab.TRIAL; }
+    void openGuide() { tab=Tab.TOWERS; }
+
+    void selectTrial() {
+        tab=Tab.TRIAL;
+        app.trial.reset();
     }
 
     void guide(Graphics2D g) {
         for (Tab next:Tab.values()) {
-            ui.button(g,360+next.ordinal()*218,123,204,46,next.title,tab==next,() -> {
+            ui.button(g,282+next.ordinal()*208,123,200,46,next.title,tab==next,() -> {
+                if (next==Tab.TRIAL && tab!=Tab.TRIAL) selectTrial();
+                else if(tab==Tab.TRIAL && next!=tab) app.trial.pause();
                 tab=next;
                 app.cue(Chimes.Cue.CLICK);
                 if (next==Tab.GUARDS && drill==null) resetDrill();
@@ -105,6 +113,7 @@ final class AtlasPages {
             case TOWERS -> towers(g);
             case ENEMIES -> enemies(g);
             case GUARDS -> guards(g);
+            case TRIAL -> app.trial.draw(g);
         }
     }
 
@@ -113,38 +122,41 @@ final class AtlasPages {
         Loadout loadout = app.game==null || app.ended() ? new Loadout(1,app.book.unlockMask())
                 : app.game.loadout();
         Branch preview=null;
+        TowerType hovered=null;
         for (TowerType t:TowerType.values()) {
-            int y=197+113*t.ordinal();
+            int y=190+82*t.ordinal();
             boolean allowed=loadout.allows(t);
-            Color color=t==TowerType.CAMP?GOLD:ACCENT[t.ordinal()];
-            box(g,60,y,1240,103,18,grad(y,103,PANEL,DEEP),EDGE);
-            Art.tower(g,t,2,115,y+52,88,app.time,false);
-            label(g,t.title(),172,y+26,22,allowed?color:MUTE);
+            if (ui.over(60,y,389,76)) hovered=t;
+            Color color=ACCENT[t.ordinal()];
+            box(g,60,y,1240,76,15,grad(y,76,PANEL,DEEP),EDGE);
+            Art.tower(g,t,2,108,y+37,69,app.time,false);
+            label(g,t.title(),155,y+23,20,allowed?color:MUTE);
             if (allowed) {
-                coin(g,356,y+26,10);
-                label(g,""+t.cost(),372,y+26,17,GOLD);
+                coin(g,358,y+23,9);
+                label(g,""+t.cost(),374,y+23,16,GOLD);
             } else {
-                right(g,"本关禁用",422,y+26,16,ROSE);
+                right(g,"本关禁用",427,y+23,15,ROSE);
             }
-            left(g,t.description(),172,y+55,16,LIGHT);
-            String range=t==TowerType.CAMP?"每人伤害 ":"伤害 ";
-            left(g,(t.magic()?"魔法":"物理")+"   "+range+number(t.damage(1))+
-                    (t==TowerType.CAMP?"   部署 ":"   射程 ")+number(t.range(1)),172,y+81,15,MUTE);
+            left(g,t.description(),155,y+52,16,LIGHT);
             int column=0;
             for (Branch branch:Branch.values()) {
-                if (branch.type()==t) {
-                    int x=453+418*column++;
-                    boolean hot=ui.over(x,y,418,103);
-                    if (hot) {
-                        preview=branch;
-                        box(g,x+3,y+2,410,99,15,alpha(GOLD,14),GOLD);
-                    }
-                    branch(g,branch,x,y,loadout);
-                    ui.add(x,y,418,103,() -> app.showTalents(branch));
+                if (branch.type()!=t) continue;
+                int x=449+420*column++;
+                if (ui.over(x,y,420,76)) {
+                    preview=branch;
+                    box(g,x+2,y+1,416,74,14,alpha(GOLD,14),GOLD);
                 }
+                branch(g,branch,x,y,loadout);
+                ui.add(x,y,420,76,() -> app.showTalents(branch));
             }
         }
-        if (preview==null) {
+        if (hovered!=null) {
+            String title=hovered==TowerType.CAMP?"每人伤害 ":"伤害 ";
+            String range=hovered==TowerType.CAMP?"部署距离 ":"射程 ";
+            mid(g,hovered.title()+"    一级    "+(hovered.magic()?"魔法":"物理")+title+
+                    number(hovered.damage(1))+"    "+range+number(hovered.range(1))+
+                    "    攻击间隔 "+number(hovered.interval(1)/30.0)+" 秒",680,787,17,LIGHT);
+        } else if (preview==null) {
             mid(g,"点击进阶路线查看专长与逐级花费。勋章解锁的路线从下一局起生效。",
                     680,787,17,LIGHT);
         } else {
@@ -161,21 +173,19 @@ final class AtlasPages {
     }
 
     private void branch(Graphics2D g,Branch branch,int x,int y,Loadout loadout) {
-        line(g,x,y+16,x,y+87,1.5f,EDGE);
+        line(g,x,y+11,x,y+65,1.5f,EDGE);
         boolean allowed=loadout.allows(branch);
-        Art.tower(g,branch.type(),3,x+58,y+52,88,app.time,false,branch);
-        label(g,branch.title(),x+112,y+26,20,allowed?LIGHT:MUTE);
-        left(g,branch.description(),x+112,y+54,16,MUTE);
+        Art.tower(g,branch.type(),3,x+49,y+38,72,app.time,false,branch);
+        label(g,branch.title(),x+94,y+23,19,allowed?LIGHT:MUTE);
+        left(g,branch.description(),x+94,y+53,16,MUTE);
         String condition=Loadout.requirement(branch);
         if (!condition.isEmpty() && (loadout.mask() & Loadout.unlockBit(branch))==0) {
-            lock(g,x+120,y+79);
-            left(g,condition+"后解锁",x+137,y+79,15,GOLD);
-        } else if (!loadout.allows(branch.type())) {
-            left(g,"本关无法建造此塔",x+112,y+79,15,ROSE);
+            right(g,condition+"后解锁",x+397,y+23,14,GOLD);
+        } else if (!allowed) {
+            right(g,"本关禁用",x+397,y+23,15,ROSE);
         } else {
-            coin(g,x+121,y+79,8);
-            label(g,""+branch.type().upgrade(2),x+136,y+79,15,GOLD);
-            if (!condition.isEmpty()) left(g,"已永久解锁",x+187,y+79,15,MINT);
+            coin(g,x+346,y+23,8);
+            right(g,""+branch.type().upgrade(2),x+397,y+23,15,GOLD);
         }
     }
 
@@ -190,29 +200,29 @@ final class AtlasPages {
     private void enemies(Graphics2D g) {
         int found=0;
         for(EnemyType t:EnemyType.values()) {
-            int i=t.ordinal(), x=60+i%3*420, y=203+i/3*188;
+            int i=t.ordinal(), x=60+i%4*313, y=200+i/4*187;
             if (!app.book.known(t)) {
                 concealed(g,t,x,y);
                 continue;
             }
             found++;
-            boolean hot=ui.over(x,y,400,171);
-            ui.add(x,y,400,171,() -> app.inspect(t,null));
-            box(g,x,y,400,171,18,grad(y,171,hot?c(0x24526A):PANEL,DEEP),hot?GOLD:EDGE);
+            boolean hot=ui.over(x,y,301,173);
+            ui.add(x,y,301,173,() -> app.inspect(t,null));
+            box(g,x,y,301,173,17,grad(y,173,hot?c(0x24526A):PANEL,DEEP),hot?GOLD:EDGE);
             Color hue=FieldGuide.tint(t);
-            glow(g,x+63,y+73,61,alpha(hue,46));
-            Art.enemy(g,t,x+62,y+73,96,app.time,false);
-            label(g,t.title(),x+126,y+32,22,LIGHT);
-            right(g,t.flying()?"飞行":t==EnemyType.BOSS?"首领":"地面",x+376,y+32,16,hue);
-            left(g,t.description(),x+126,y+68,15,MUTE);
+            glow(g,x+49,y+47,50,alpha(hue,57));
+            Art.enemy(g,t,x+49,y+47,80,app.time,false);
+            label(g,t.title(),x+97,y+30,20,LIGHT);
+            right(g,t.boss()?"首领":t.flying()?"飞行":"地面",x+284,y+30,15,hue);
             String defense="护甲 "+number(t.armor());
-            if (!t.resistance().isEmpty()) defense+="     "+t.resistance();
-            if (t==EnemyType.MOTH) defense+="     护盾";
-            left(g,defense,x+126,y+102,16,GOLD);
-            line(g,x+20,y+125,x+380,y+125,1,EDGE);
-            label(g,"生命 "+number(t.hp()),x+23,y+148,16,LIGHT);
-            mid(g,"速度 "+number(t.speed()),x+200,y+148,16,MUTE);
-            right(g,"突破扣 "+t.leak(),x+377,y+148,16,ROSE);
+            if (!t.resistance().isEmpty()) defense+="   "+t.resistance();
+            if (t==EnemyType.MOTH) defense+="   护盾";
+            left(g,defense,x+97,y+63,15,GOLD);
+            mid(g,t.description(),x+150,y+103,16,MUTE);
+            line(g,x+16,y+125,x+285,y+125,1,EDGE);
+            label(g,"生命 "+number(t.hp()),x+15,y+148,15,LIGHT);
+            mid(g,"速度 "+number(t.speed()),x+150,y+148,15,MUTE);
+            right(g,"突破扣 "+t.leak(),x+286,y+148,15,ROSE);
         }
         int total=EnemyType.values().length;
         label(g,"已发现   "+found+" / "+total,61,148,18,found==total?GOLD:MINT);
@@ -225,13 +235,13 @@ final class AtlasPages {
     }
 
     private void concealed(Graphics2D g,EnemyType t,int x,int y) {
-        box(g,x,y,400,171,18,grad(y,171,c(0x172F45),DEEP),EDGE);
-        label(g,"0"+(t.ordinal()+1),x+19,y+25,15,MUTE);
-        lock(g,x+372,y+25);
-        glow(g,x+200,y+69,85,alpha(ICE,92));
-        g.drawImage(shadows.computeIfAbsent(t,AtlasPages::silhouette),x+126,y-4,null);
-        mid(g,"?",x+200,y+68,29,LIGHT);
-        mid(g,"尚未发现",x+200,y+142,17,MUTE);
+        box(g,x,y,301,173,18,grad(y,173,c(0x172F45),DEEP),EDGE);
+        label(g,String.format("%02d",t.ordinal()+1),x+19,y+25,15,MUTE);
+        lock(g,x+276,y+25);
+        glow(g,x+150,y+69,85,alpha(ICE,92));
+        g.drawImage(shadows.computeIfAbsent(t,AtlasPages::silhouette),x+76,y-4,null);
+        mid(g,"?",x+150,y+68,29,LIGHT);
+        mid(g,"尚未发现",x+150,y+142,17,MUTE);
     }
 
     /** 与实战使用同一张角色图。只替换已有像素的颜色，保留角色特有的轮廓。 */
@@ -312,7 +322,7 @@ final class AtlasPages {
         line(g,670,523,1270,523,1,EDGE);
         instruction(g,566,"U","升级与进阶",
                 "按 U 将兵营升至二级，再选择进阶方向。守卫可以拦下",
-                "普通地面敌人。飞行怪和兽王无法被拦截。");
+                "普通地面敌人。飞行怪和首领无法被拦截。");
         Art.guard(g,706,705,66,app.time,true,Branch.SHIELD);
         label(g,Branch.SHIELD.title(),753,690,18,GOLD);
         left(g,"三人固守，生命更高",753,719,16,MUTE);

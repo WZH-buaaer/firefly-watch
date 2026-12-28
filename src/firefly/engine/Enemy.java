@@ -14,6 +14,10 @@ import firefly.data.TowerType;
  * 同类减速可以刷新；不同种类并行倒计时，取较强者，不重复相乘。
  */
 public final class Enemy {
+    public static final int CHARGE_DURATION = 3 * Game.TICKS_PER_SECOND;
+    public static final int BARRIER_RADIUS = 140;
+    private static final int BARRIER_INTERVAL = 3 * Game.TICKS_PER_SECOND;
+    private static final int RUSH_INTERVAL = 4 * Game.TICKS_PER_SECOND;
     private static final int HEAL_INTERVAL = 75;
     private static final int FROST_TIME = 2 * Game.TICKS_PER_SECOND;
     private static final int WINTER_TIME = Game.TICKS_PER_SECOND;
@@ -44,6 +48,13 @@ public final class Enemy {
     private boolean inspired;
     private Guard blocker;
     private int calls;
+    private Poison poison;
+    private int rushWait = RUSH_INTERVAL;
+    private int rushTicks;
+    private int barrierWait = BARRIER_INTERVAL;
+    private int chargeTicks;
+    private int empoweredTicks;
+    private final int[] auroraTicks = new int[Talent.CHILL_RAY.maxRank() + 1];
 
     // 同时被不同等级冰晶花打中，强减速到期后仍允许弱减速生效。
     private final int[] frostTicks = new int[Tower.MAX_LEVEL];
@@ -109,6 +120,53 @@ public final class Enemy {
         return nextBurn > 0;
     }
 
+    public int poisonStacks() { return poison == null ? 0 : poison.count; }
+    public boolean charging() { return chargeTicks > 0; }
+    public int chargeTicks() { return chargeTicks; }
+    public int phaseNumber() { return calls + 1; }
+    public boolean rushing() { return rushTicks > 0; }
+    public boolean empowered() { return empoweredTicks > 0; }
+
+    /** 灯芯灵只给附近同伴加盾，冻结和沉默期间计时暂停。 */
+    boolean readyToWard() {
+        if (type != EnemyType.WICK || !canCast() || --barrierWait > 0) return false;
+        barrierWait = BARRIER_INTERVAL;
+        return true;
+    }
+
+    boolean grantShield() {
+        if (shield || !alive()) return false;
+        shield = true;
+        return true;
+    }
+
+    void empower() {
+        empoweredTicks = 5 * Game.TICKS_PER_SECOND;
+        grantShield();
+    }
+
+    /**
+     * 每次只启动一道血线。先消费本次施法机会，避免打断后无限重试。
+     * 同帧跨过两道阈值时，第二次必须等前一次结算、控制解除后才能开始。
+     */
+    boolean beginRitual() {
+        if (type != EnemyType.REGENT || charging() || !canCast() || calls >= CALL_THRESHOLDS.length
+                || hp > maxHp * CALL_THRESHOLDS[calls]) return false;
+        calls++;
+        chargeTicks = CHARGE_DURATION;
+        return true;
+    }
+
+    boolean interruptRitual() {
+        if (!charging() || (!frozen() && !silenced())) return false;
+        chargeTicks = 0;
+        return true;
+    }
+
+    boolean finishRitual() {
+        return charging() && --chargeTicks == 0;
+    }
+
     /** 光环和卡位取决于本帧的距离，不能永久留在对象上。 */
     void resetContacts() {
         inspired = false;
@@ -172,7 +230,7 @@ public final class Enemy {
     }
 
     private int statusDuration(int ticks) {
-        return type == EnemyType.BOSS ? ticks * 2 / 5 : ticks;
+        return type.boss() ? ticks * 2 / 5 : ticks;
     }
 
     void freeze() {
@@ -181,6 +239,7 @@ public final class Enemy {
 
     void freezeFor(int ticks) {
         frozenTicks = Math.max(frozenTicks, statusDuration(ticks));
+        rushTicks = 0;
     }
 
     void silence() {
@@ -189,6 +248,7 @@ public final class Enemy {
 
     void silence(int ticks) {
         silenceTicks = Math.max(silenceTicks, statusDuration(ticks));
+        rushTicks = 0;
     }
 
     /** 各级灼烧独立续时，伤害只取仍生效的最高级。新炮弹不推迟下一跳。 */
@@ -220,6 +280,53 @@ public final class Enemy {
         return hit;
     }
 
+    /**
+     * 仅中毒者分配容器。三层共用剩余时长，每次追加刷新持续时间但不推迟下一跳。
+     * 新毒挤出最早的一层，每层保留施加时的独立威力，击杀归于最后一次施毒者。
+     */
+    private static final class Poison {
+        private final double[] layers = new double[3];
+        private int count;
+        private int slot;
+        private int life;
+        private int pulse = Game.TICKS_PER_SECOND / 2;
+        private Tower owner;
+
+        void add(Tower source, double strength) {
+            owner = source;
+            layers[slot] = strength;
+            slot = (slot + 1) % layers.length;
+            count = Math.min(count + 1, layers.length);
+            life = 3 * Game.TICKS_PER_SECOND;
+        }
+
+        double strength() {
+            return layers[0] + layers[1] + layers[2];
+        }
+    }
+
+    void poison(Tower source, double strength) {
+        if (poison == null) poison = new Poison();
+        poison.add(source, strength);
+    }
+
+    void clearPoison() {
+        poison = null;
+    }
+
+    boolean tickPoison() {
+        if (poison == null || !alive()) return false;
+        boolean pulse = --poison.pulse == 0;
+        if (pulse) {
+            poison.pulse = Game.TICKS_PER_SECOND / 2;
+            // 毒素不受固定护甲影响，仍受护盾和魔法抗性限制。
+            absorb(poison.strength(), true, type.resistPercent(true));
+            if (!alive()) poison.owner.creditKill();
+        }
+        if (--poison.life == 0) clearPoison();
+        return pulse;
+    }
+
     void frost(int level, double power) {
         frostTicks[level - 1] = statusDuration(FROST_TIME);
         frostPower[level - 1] = power;
@@ -233,8 +340,15 @@ public final class Enemy {
         snareTicks[rank - 1] = statusDuration(Game.TICKS_PER_SECOND);
     }
 
+    void aurora(int rank) {
+        auroraTicks[rank] = statusDuration(Game.TICKS_PER_SECOND);
+    }
+
     private double slowRatio() {
         double strongest = winterTicks > 0 ? WINTER_POWER : 0;
+        for (int i = 0; i < auroraTicks.length; i++) {
+            if (auroraTicks[i] > 0) strongest = Math.max(strongest, Talent.CHILL_RAY.ratio(i));
+        }
         for (int i = 0; i < snareTicks.length; i++) {
             if (snareTicks[i] > 0) strongest = Math.max(strongest, Talent.SNARE.ratio(i + 1));
         }
@@ -252,6 +366,7 @@ public final class Enemy {
     }
 
     boolean takeTowerHit(TowerType source, Branch branch, double damage) {
+        if (branch == Branch.SUNLANCE) shield = false;
         boolean pierce = branch == Branch.RANGER;
         return absorb(damage, pierce, pierce ? 0 : type.resistPercent(source.magic()));
     }
@@ -268,7 +383,7 @@ public final class Enemy {
     }
 
     boolean heal() {
-        if (!alive() || hp >= maxHp || type == EnemyType.SHAMAN || type == EnemyType.BOSS) {
+        if (!alive() || hp >= maxHp || type == EnemyType.SHAMAN || type.boss()) {
             return false;
         }
         hp = Math.min(maxHp, hp + maxHp * HEAL_RATIO);
@@ -287,9 +402,25 @@ public final class Enemy {
         return true;
     }
 
+    /** 每四秒可冲锋一秒。进入近战或被控制时立即结束冲锋，不保留未走完的冲刺。 */
+    private void updateRush() {
+        if (blocked() || frozen() || silenced()) {
+            rushTicks = 0;
+            return;
+        }
+        if (rushTicks > 0) rushTicks--;
+        if (--rushWait == 0) {
+            rushWait = RUSH_INTERVAL;
+            rushTicks = Game.TICKS_PER_SECOND;
+        }
+    }
+
     void march() {
-        if (!frozen() && !blocked()) {
-            double speed = speedPerTick * (inspired ? 1.25 : 1) * (1 - slowRatio());
+        if (type == EnemyType.RAM) updateRush();
+        if (!frozen() && !blocked() && !charging()) {
+            // 蛾皇的强化与战鼓光环只取较强者，避免两层加速相乘。
+            double speed = speedPerTick * (empowered() ? 1.35 : inspired ? 1.25 : 1) * (1 - slowRatio());
+            if (rushing()) speed *= 2.2;
             distance = Math.min(route.length(), distance + speed);
             Point next = route.at(distance);
             if (Math.abs(next.x() - position.x()) > 0.01) {
@@ -299,6 +430,7 @@ public final class Enemy {
         }
 
         if (silenceTicks > 0) silenceTicks--;
+        if (empoweredTicks > 0) empoweredTicks--;
         if (frozenTicks > 0) {
             frozenTicks--;
         }
@@ -307,6 +439,9 @@ public final class Enemy {
         }
         for (int i = 0; i < snareTicks.length; i++) {
             if (snareTicks[i] > 0) snareTicks[i]--;
+        }
+        for (int i = 0; i < auroraTicks.length; i++) {
+            if (auroraTicks[i] > 0) auroraTicks[i]--;
         }
         for (int i = 0; i < frostTicks.length; i++) {
             if (frostTicks[i] > 0) {

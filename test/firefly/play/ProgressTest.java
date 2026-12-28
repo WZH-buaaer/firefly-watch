@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.CRC32;
 
 import static firefly.play.Order.Op.*;
@@ -22,23 +23,26 @@ public final class ProgressTest {
     }
 
     private static void restrictions() {
-        TowerType[] banned = {null, TowerType.FROST, TowerType.MORTAR, TowerType.SPARK};
+        List<Set<TowerType>> banned = List.of(
+                Set.of(), Set.of(TowerType.FROST, TowerType.SPORE),
+                Set.of(TowerType.MORTAR, TowerType.PRISM), Set.of(TowerType.SPARK), Set.of());
+        check(Atlas.size()==banned.size() && TowerType.values().length==7, "关卡或塔种数量有误");
         for (int map=1; map<=Atlas.size(); map++) {
             Session session = new Session(Atlas.stage(map), Difficulty.NORMAL, 83, 15);
             Loadout loadout = session.game().loadout();
             check(loadout.allows(TowerType.CAMP), "所有关卡都应允许巡林兵营");
             for (TowerType type : TowerType.values()) {
-                check(loadout.allows(type)==(type!=banned[map-1]), "关卡出战塔型有误");
-            }
-            if (map>1) {
+                boolean blocked = banned.get(map-1).contains(type);
+                check(loadout.allows(type) != blocked, "关卡出战塔型有误 " + map + " " + type);
+                if (!blocked) continue;
                 Recording previous = session.snapshot();
-                check(!session.submit(BUILD,0,banned[map-1].ordinal()), "不能绕过出战限制建塔");
+                check(!session.submit(BUILD,0,type.ordinal()), "不能绕过出战限制建塔");
                 check(previous.equals(session.snapshot()), "无效操作改变了战局");
             }
         }
         Loadout initial = new Loadout(1,0);
         long starters = Arrays.stream(Branch.values()).filter(initial::allows).count();
-        check(starters==6, "新玩家应获得六条基础路线");
+        check(Branch.values().length==14 && starters==10, "新玩家应获得十条基础路线");
         for (Branch choice : Branch.values()) {
             check(initial.allows(choice)==Loadout.requirement(choice).isEmpty(),"路线解锁提示不一致");
         }
@@ -138,7 +142,9 @@ public final class ProgressTest {
         Logbook book = reader.load();
         check(book.rounds()==5 && book.victories()==3 && book.kills()==450,"旧版累计数据丢失");
         check(book.best(1,Difficulty.NORMAL).score()==9270,"旧版最高分未保留");
-        check(book.best(4,Difficulty.HARD).stars()==0,"新地图应从零星开始");
+        for (int id=4; id<=Atlas.size(); id++) {
+            check(book.best(id,Difficulty.HARD).stars()==0,"新地图应从零星开始");
+        }
         check(book.unlockMask()==9,"旧勋章应直接提供进阶权限");
         check(!book.sound() && !book.music(),"迁移后保留旧版静音偏好");
         check(book.current()==null && book.last()==null,"旧版指令不应进入新版回放");

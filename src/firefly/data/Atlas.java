@@ -3,9 +3,9 @@ package firefly.data;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 关卡图集。依次引入单路回折、双路合流、十字交汇和环形双向分流。 */
+/** 关卡图集。依次引入单路回折、双路合流、十字交汇和环形双向分流与日环对穿。 */
 public final class Atlas {
-    private static final List<Stage> STAGES = List.of(meadow(), maple(), moon(), marsh());
+    private static final List<Stage> STAGES = List.of(meadow(), maple(), moon(), marsh(), garden());
 
     private Atlas() {
     }
@@ -82,6 +82,23 @@ public final class Atlas {
                 352, 80, 617, 78, 519, 616, 185, 620);
         return new Stage(4, "紫雾沼泽", "两队共用环路，守住东侧的交叉口。",
                 List.of(north, south), slots, 12, 275, 12);
+    }
+
+    /** 花庭西侧只有一处短暂交汇。两路绕开日环，再沿东侧长廊反向穿行。 */
+    private static Stage garden() {
+        Route north = new Route(points(
+                -15, 145, 125, 145, 125, 345, 290, 345, 290, 545,
+                670, 545, 670, 145, 836, 145, 836, 345, 935, 345));
+        Route south = new Route(points(
+                -15, 545, 125, 545, 125, 345, 290, 345, 290, 145,
+                670, 145, 670, 545, 836, 545, 836, 345, 935, 345));
+        List<Point> slots = points(
+                208, 240, 208, 450, 377, 236, 377, 454,
+                582, 236, 582, 454, 754, 232, 754, 458, 754, 345,
+                51, 255, 51, 435, 913, 218, 913, 472,
+                210, 99, 210, 597, 394, 618, 564, 618);
+        return new Stage(5, "蚀日花庭", "孢毒与棱光在此交汇，留住冰冻打断蛾皇。",
+                List.of(north, south), slots, 10, 335, 12);
     }
 
     private static List<Point> points(int... xy) {

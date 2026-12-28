@@ -154,8 +154,9 @@ public final class Guard {
         if (enemy.frozen()) return;
         int retaliation = switch (enemy.type()) {
             case BOSS -> 64;
+            case RAM -> 30;
             case SHELL -> 24;
-            case DRUM, HEX, SHAMAN -> 18;
+            case DRUM, HEX, SHAMAN, WICK -> 18;
             default -> 14;
         };
         // 现有敌人的接触反击均视作物理伤害。

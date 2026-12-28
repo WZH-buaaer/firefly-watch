@@ -72,7 +72,7 @@ public final class TalentTest {
         reinforcements();
         oakAndHunters();
         encounterLog();
-        System.out.println("TalentTest passed: " + checks + " checks, all 20 talents");
+        System.out.println("TalentTest passed: " + checks + " checks, all " + Talent.values().length + " talents");
     }
 
     private static void catalogAndPrices() {
@@ -103,7 +103,8 @@ public final class TalentTest {
             branch(game, 0, path);
             check(game.tower(0).rank(0) == 0 && game.tower(0).rank(1) == 0, "重建时不继承旧塔专长");
         }
-        check(seen.size() == 20 && seen.size() == Talent.values().length, "应覆盖二十项专长");
+        check(seen.size() == Branch.values().length * 2 && seen.size() == Talent.values().length,
+                "应覆盖每项专长");
     }
 
     private static void transactions() {

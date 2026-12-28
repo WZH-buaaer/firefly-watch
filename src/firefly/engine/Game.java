@@ -1,5 +1,6 @@
 package firefly.engine;
 
+import firefly.data.Atlas;
 import firefly.data.Branch;
 import firefly.data.Difficulty;
 import firefly.data.EnemyType;
@@ -369,7 +370,35 @@ public final class Game {
         if (phase != Phase.READY || wave >= stage.waves()) {
             return false;
         }
-        plan = List.copyOf(Waves.plan(stage, wave + 1, difficulty));
+        return beginWave(Waves.plan(stage, wave + 1, difficulty));
+    }
+
+    /** 演练使用独立战局和短编队，共用正式伤害、技能、弹丸和首领状态机。 */
+    public static Game gardenTrial(Branch spore, Branch prism) {
+        if (spore.type()!=TowerType.SPORE || prism.type()!=TowerType.PRISM)
+            throw new IllegalArgumentException("需要分别选择孢菇和棱光进阶");
+        Stage garden=Atlas.stage(5);
+        Stage lesson=new Stage(5,garden.name(),garden.description(),garden.routes(),
+                garden.slots(),1,2000,12);
+        Game g=new Game(lesson,Difficulty.NORMAL,22);
+        for (int slot : new int[]{0,1,5,8}) {
+            Branch branch=slot==0 || slot==5 ? spore : prism;
+            if (!g.build(slot,branch.type()) || !g.upgrade(slot) || !g.specialize(slot,branch))
+                throw new IllegalStateException("演练阵容不可用");
+        }
+        g.drainEffects();
+        g.beginWave(List.of(
+                new Spawn(0,0,EnemyType.RAM,1.7),
+                new Spawn(20,0,EnemyType.WICK,1.7),
+                new Spawn(40,1,EnemyType.SHELL,1.7),
+                new Spawn(72,0,EnemyType.REGENT,1.5),
+                new Spawn(128,1,EnemyType.RAM,1.7),
+                new Spawn(170,0,EnemyType.WICK,1.7)));
+        return g;
+    }
+
+    private boolean beginWave(List<Spawn> events) {
+        plan = List.copyOf(events);
         wave++;
         waveTick = 0;
         spawned = 0;

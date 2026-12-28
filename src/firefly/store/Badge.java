@@ -58,7 +58,7 @@ public enum Badge {
         return recording.finished() && condition.test(recording);
     }
 
-    // 除了第一关外，每关只能使用四种塔，所以按种类数判定。
+    // 扩充关卡可带的塔后仍按四种计数，重复建造同类塔不增加进度。
     private static boolean builtFourTypes(Recording r) {
         return r.orders().stream().filter(o -> o.op() == Order.Op.BUILD)
                 .map(Order::q).distinct().count() >= 4;

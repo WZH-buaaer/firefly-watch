@@ -10,7 +10,10 @@ public enum EnemyType {
     BOSS("暮影兽王", "受伤召唤影灵，无法拦截", 720, 47, 4, 60, 8),
     DRUM("战鼓兽", "周围友军移速提高25%", 91, 66, 2, 16, 2),
     HEX("咒藤巫", "附近塔攻击间隔增加50%", 87, 56, 0, 16, 2),
-    WISP("影灵", "兽王召唤，击退无金币", 27, 96, 0, 0, 1);
+    WISP("影灵", "兽王召唤，击退无金币", 27, 96, 0, 0, 1),
+    RAM("苔甲犀", "重甲冲锋，可由兵营或冻结截停", 130, 53, 12, 18, 2),
+    WICK("灯芯灵", "为附近同伴加盾，惧怕沉默", 82, 60, 0, 16, 2),
+    REGENT("蚀日蛾皇", "蓄力时用冻结或沉默打断", 900, 45, 5, 90, 10);
 
     private final String title;
     private final String description;
@@ -56,11 +59,15 @@ public enum EnemyType {
     }
 
     public boolean flying() {
-        return this == BAT || this == MOTH;
+        return this == BAT || this == MOTH || this == REGENT;
+    }
+
+    public boolean boss() {
+        return this == BOSS || this == REGENT;
     }
 
     public boolean blockable() {
-        return !flying() && this != BOSS;
+        return !flying() && !boss();
     }
 
     /** 抗性在计算完平减护甲后生效。数值与图鉴共用。 */

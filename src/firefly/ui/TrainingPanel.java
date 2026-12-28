@@ -111,7 +111,34 @@ final class TrainingPanel {
                 line(g,x-10,y-2,x+10,y-2,6,DEEP);
                 line(g,x,y-12,x,y+8,6,DEEP);
             }
-            case DEEP_FREEZE, SPRAY -> snow(g,x,y,22,ICE);
+            case DEEP_FREEZE, SPRAY, CHILL_RAY -> snow(g,x,y,22,ICE);
+            case BLOOM, MIST, VENOM -> {
+                Color leaf=talent==Talent.VENOM?ICE:c(0xBDF675);
+                for (int i=0;i<3;i++) {
+                    double a=i*(Math.PI*2/3)-Math.PI/2;
+                    double cx=x+13*Math.cos(a), cy=y+13*Math.sin(a);
+                    disk(g,cx,cy,10,leaf);
+                    disk(g,cx-3,cy-3,2.5,LIGHT);
+                }
+                if (talent==Talent.MIST) line(g,x-21,y+4,x+21,y-8,5,DEEP);
+            }
+            case FRACTURE, SUNDER -> {
+                Color tint=talent==Talent.SUNDER?GOLD:ICE;
+                g.setColor(tint);
+                g.fillPolygon(new int[]{x-21,x,x+21,x+18,x,x-18},
+                        new int[]{y-16,y-23,y-16,y+6,y+24,y+6},6);
+                line(g,x+6,y-20,x-5,y-2,5,DEEP);
+                line(g,x-5,y-2,x+6,y+1,5,DEEP);
+                line(g,x+6,y+1,x-5,y+21,5,DEEP);
+            }
+            case FOCUS, MIRROR -> {
+                boolean prism=talent==Talent.MIRROR;
+                for (int i=-1;i<=1;i++) {
+                    line(g,x-23,y+(prism?0:i*18),x+20,y+(prism?i*18:0),3,
+                            prism?new Color[]{MINT,ICE,c(0xF9B1F0)}[i+1]:GOLD);
+                }
+                star(g,x+(prism?-10:14),y,15,4,LIGHT);
+            }
             case SHATTER -> {
                 for(int j=-1;j<=1;j++) {
                     int dx=x+14*j, dy=y+6*Math.abs(j);

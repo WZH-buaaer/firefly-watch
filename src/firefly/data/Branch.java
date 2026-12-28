@@ -14,9 +14,13 @@ public enum Branch {
     VOLCANO(MORTAR, "熔岩火炮", "附加持续3秒的灼烧"),
     CLUSTER(MORTAR, "蜂巢重炮", "扩大爆域，外圈受六成伤害"),
     STORM(SPARK, "风暴之心", "闪电连锁不再衰减"),
-    ECLIPSE(SPARK, "蚀月法师", "沉默2秒，兽王只受0.8秒"),
+    ECLIPSE(SPARK, "蚀月法师", "沉默2秒，首领只受0.8秒"),
     SHIELD(CAMP, "橡盾卫队", "三名守卫，生命增加50%"),
-    HUNTER(CAMP, "逐风猎手", "可远射空中和地面敌人");
+    HUNTER(CAMP, "逐风猎手", "可远射空中和地面敌人"),
+    MIASMA(SPORE, "瘴云菇", "向周围敌人传播一层毒素"),
+    BLIGHT(SPORE, "噬心蕈", "对减速或冻结目标叠加双层毒"),
+    SUNLANCE(PRISM, "破晓光矛", "穿透护盾，对带毒目标增伤"),
+    AURORA(PRISM, "极光莲", "折射至近邻并减速目标");
 
     private final TowerType type;
     private final String title;

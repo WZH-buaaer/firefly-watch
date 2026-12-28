@@ -30,7 +30,17 @@ public enum Talent {
     RECRUIT("卫队扩编", "每级增派一名橡盾守卫", 3, 1, 150, 180),
     OAK("橡木守护", "存活守卫定期回血并减伤", 0, 20, 220),
     SKY("猎空", "对飞行目标增伤", 0, 30, 95, 125, 150),
-    SNARE("绊索箭", "命中附带一秒减速", 0, 20, 120, 170);
+    SNARE("绊索箭", "命中附带一秒减速", 0, 20, 120, 170),
+
+    BLOOM("孢子风", "扩大孢云的传播范围", 78, 18, 125, 165),
+    MIST("腐雾", "提高传给近邻的每层毒伤", 5, 2, 105, 150),
+    VENOM("寒毒", "提高对受控者施加的毒伤", 9, 3, 110, 150),
+    FRACTURE("霜裂", "命中减速或冻结目标时增伤", 0, 35, 95, 130),
+
+    FOCUS("聚芒", "提高单层毒素的引爆威力", 48, 14, 110, 155),
+    SUNDER("碎盾", "穿盾命中时追加魔法伤害", 0, 50, 95, 145),
+    MIRROR("万花镜", "增加光束折射目标", 1, 1, 135, 175),
+    CHILL_RAY("寒光", "增强一秒内的减速效果", 20, 10, 115, 160);
 
     private final String title;
     private final String description;
@@ -60,6 +70,10 @@ public enum Talent {
             case ECLIPSE -> index == 0 ? HUSH : CONDUCT;
             case SHIELD -> index == 0 ? RECRUIT : OAK;
             case HUNTER -> index == 0 ? SKY : SNARE;
+            case MIASMA -> index == 0 ? BLOOM : MIST;
+            case BLIGHT -> index == 0 ? VENOM : FRACTURE;
+            case SUNLANCE -> index == 0 ? FOCUS : SUNDER;
+            case AURORA -> index == 0 ? MIRROR : CHILL_RAY;
         };
     }
 
@@ -104,6 +118,14 @@ public enum Talent {
             case OAK -> rank == 0 ? "无自动回复和物抗" : "每2秒回血" + n + "%，物抗10%";
             case SKY -> "对飞行目标 +" + n + "%";
             case SNARE -> "命中减速 " + n + "%";
+            case BLOOM -> "传毒半径 " + n;
+            case MIST -> "近邻每层毒伤 " + n + " 点";
+            case VENOM -> "受控每层毒伤 " + n + " 点";
+            case FRACTURE -> "对受控目标 +" + n + "%";
+            case FOCUS -> "每层引爆 " + n + " 点";
+            case SUNDER -> "穿盾追加 " + n + " 点";
+            case MIRROR -> "折射至 " + n + " 个近邻";
+            case CHILL_RAY -> "光束减速 " + n + "%";
         };
     }
 }

@@ -36,6 +36,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     final FirstWatch lessons = new FirstWatch(this);
     final Preferences settings = new Preferences(this);
     final Controls controls = new Controls();
+    final EclipseTrial trial = new EclipseTrial(this);
     final Landscape scene = new Landscape();
     final Logbook book;
     final Effects effects = new Effects();
@@ -148,6 +149,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void go(Screen destination) {
         screen = destination;
+        message = "";
         dialog = Dialog.NONE;
         controls.reset();
         clearSelection();
@@ -156,10 +158,12 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void guide() {
         guideReturn = screen;
+        menus.openGuide();
         go(Screen.GUIDE);
     }
 
     void leaveGuide() {
+        trial.pause();
         go(guideReturn);
         if (screen == Screen.PLAY) dialog = Dialog.PAUSE;
     }
@@ -296,6 +300,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     /** 普通焦点变化不等同于暂停。只有最小化正在运行的战斗才自动暂停。 */
     public void onMinimized() {
         score.minimized(true);
+        if (screen==Screen.GUIDE && menus.inTrial()) trial.pause();
         if (screen == Screen.PLAY && game.phase() == Phase.ACTIVE && dialog == Dialog.NONE) {
             dialog = Dialog.PAUSE;
             controls.reset();
@@ -314,6 +319,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     void advance(double dt) {
         time += dt;
+        if (screen==Screen.GUIDE && dialog==Dialog.NONE && menus.inTrial()) trial.advance(dt);
         if (screen != Screen.PLAY || dialog != Dialog.NONE) return;
         effects.update(dt);
         if (playback==null) lessons.advance(dt);
@@ -439,7 +445,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
                 double best=Double.POSITIVE_INFINITY;
                 for (Enemy e : game.enemies()) {
                     double d=Math.hypot(x-e.x(),y-e.y());
-                    if (d <= (e.type()==EnemyType.BOSS ? 43 : 27) && d<=best) {
+                    if (d <= (e.type().boss() ? 43 : 27) && d<=best) {
                         nearest=e;
                         best=d;
                     }
@@ -633,6 +639,10 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             if (key == KeyEvent.VK_P && dialog == Dialog.PAUSE) dialog = Dialog.NONE;
             return;
         }
+        if (screen==Screen.GUIDE && menus.inTrial()) {
+            trial.handleKey(key);
+            return;
+        }
         if (screen == Screen.HOME && key == KeyEvent.VK_ENTER) go(Screen.MAPS);
         if (screen != Screen.PLAY || ended()) return;
         if (key == KeyEvent.VK_P) { dialog = Dialog.PAUSE; return; }
@@ -669,9 +679,15 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         else menus.draw(g);
         if (dialog != Dialog.NONE) menus.dialog(g);
         if (time < messageUntil && !message.isEmpty()) {
-            int width = Math.max(265,20*message.length()+44);
-            box(g,(W-width)/2,17,width,48,18,DEEP,GOLD);
-            mid(g,message,W/2,41,18,LIGHT);
+            if (screen==Screen.PLAY && dialog==Dialog.NONE) {
+                // 战斗中的提示暂时替换底部操作说明，避免挡住金币、波数或首领血条。
+                box(g,17,785,W-123,33,8,SKY,null);
+                label(g,message,27,801,17,GOLD);
+            } else {
+                int width = Math.max(265,20*message.length()+44);
+                box(g,(W-width)/2,17,width,48,18,DEEP,GOLD);
+                mid(g,message,W/2,41,18,LIGHT);
+            }
         }
         int cursor = (aiming || rallying) && dialog == Dialog.NONE && controls.over(MAP_X,MAP_Y,1000,690)
                 ? Cursor.CROSSHAIR_CURSOR : controls.hovering() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;

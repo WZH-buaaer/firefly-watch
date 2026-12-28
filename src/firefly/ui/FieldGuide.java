@@ -24,6 +24,9 @@ final class FieldGuide {
     static Color tint(EnemyType type) {
         return switch (type) {
             case DRUM, BOSS -> ROSE;
+            case RAM -> c(0xBBF47F);
+            case WICK -> ICE;
+            case REGENT -> GOLD;
             case HEX, WISP -> c(0xE1B2FF);
             case MOTH, BAT -> ICE;
             default -> MINT;
@@ -41,6 +44,9 @@ final class FieldGuide {
             case BOSS -> "召唤前先冻结，留火力清影灵";
             case DRUM -> "冻结战鼓兽，让周围敌人失去加速";
             case HEX -> "用魔法塔从诅咒圈外攻击";
+            case RAM -> "拦住冲锋，用孢毒消耗重甲";
+            case WICK -> "用沉默阻止加盾，或用光矛穿盾";
+            case REGENT -> "见蓄力再按 E，沉默也能打断";
             case WISP -> "让守卫拦住影灵，留一座塔守出口";
         };
     }
@@ -55,16 +61,23 @@ final class FieldGuide {
             case BOSS -> "生命降至 70% 和 35% 时，各召唤两只影灵。";
             case DRUM -> "半径 120 内的其他敌人提速 25%，同类效果不叠加。";
             case HEX -> "诅咒半径 155 内的防御塔，使其攻击间隔延长 50%。";
+            case RAM -> "每 4 秒冲锋 1 秒，移速为平时的 2.2 倍。可拦截或冻结。";
+            case WICK -> "每 3 秒给周围 140 内至多 3 个非首领同伴附加护盾。";
+            case REGENT -> "在 70% 和 35% 血量蓄力 3 秒，成功则全队获盾并加速。";
             case WISP -> "从兽王身后出现。击退不会得到金币，仍需全部清理。";
         };
     }
 
     private static String movement(EnemyType t) {
-        return t.flying() ? "飞行" : t==EnemyType.BOSS ? "首领" : "地面";
+        return t.boss() ? (t.flying() ? "飞行首领" : "首领") : t.flying() ? "飞行" : "地面";
     }
 
     private static String statuses(Enemy e) {
         StringJoiner list=new StringJoiner("  ");
+        if (e.poisonStacks()>0) list.add("中毒 ×"+e.poisonStacks());
+        if (e.charging()) list.add("蓄力 "+((e.chargeTicks()+29)/30)+" 秒");
+        if (e.rushing()) list.add("冲锋");
+        if (e.empowered()) list.add("蚀日加速");
         if (e.shielded()) list.add("护盾");
         if (e.frozen()) list.add("冻结");
         if (e.slowed()) list.add("减速");
@@ -84,7 +97,7 @@ final class FieldGuide {
         ui.shade(g,824,552);
         String source=e!=null?"战场观察":app.book.known(t)?"怪物档案":"新敌预告";
         label(g,source,312,179,19,MUTE);
-        right(g,"图鉴   0"+(t.ordinal()+1),1045,179,17,MUTE);
+        right(g,"图鉴   "+String.format("%02d",t.ordinal()+1),1045,179,17,MUTE);
         line(g,311,205,1049,205,1,EDGE);
 
         glow(g,417,318,133,alpha(accent,95));
@@ -106,7 +119,7 @@ final class FieldGuide {
         box(g,558,321,488,8,4,DEEP,null);
         int width=live?(int)Math.ceil(488*e.hp()/e.maxHp()):488;
         if (width>0) box(g,558,321,width,8,4,accent,null);
-        if (t==EnemyType.BOSS) {
+        if (t.boss()) {
             for (int percent:new int[]{35,70}) {
                 int marker=558+488*percent/100;
                 line(g,marker,319,marker,331,4,SKY);
@@ -121,7 +134,8 @@ final class FieldGuide {
             mid(g,stats[i],x,392,21,i>=2 && !stats[i].equals("0%")?GOLD:LIGHT);
         }
         label(g,live?"当前状态":"数值说明",558,435,16,MUTE);
-        left(g,live?statuses(e):"实战生命与速度受波次或难度影响",649,435,16,live?MINT:MUTE);
+        String conditions=live?statuses(e):"实战生命与速度受波次或难度影响";
+        left(g,conditions,649,435,conditions.length()>25?13:16,live?MINT:MUTE);
 
         box(g,306,474,748,100,16,DEEP,EDGE);
         label(g,"特殊能力",330,504,18,accent);
@@ -169,13 +183,13 @@ final class FieldGuide {
     }
 
     /** 选择尚未见过的敌人作为提示重点。与图鉴进度无关的首领始终优先预警。 */
-    private static final EnemyType[] THREATS={EnemyType.BOSS, EnemyType.HEX, EnemyType.SHAMAN,
+    private static final EnemyType[] THREATS={EnemyType.REGENT, EnemyType.BOSS, EnemyType.WICK, EnemyType.RAM, EnemyType.HEX, EnemyType.SHAMAN,
             EnemyType.DRUM, EnemyType.MOTH, EnemyType.SHELL, EnemyType.BAT, EnemyType.SLIME};
 
     private static EnemyType highlight(ForestPanel app) {
         Map<EnemyType,Integer> population=app.scout.population();
         for (EnemyType t:THREATS) {
-            if (population.containsKey(t) && (t==EnemyType.BOSS || !app.book.known(t))) return t;
+            if (population.containsKey(t) && (t.boss() || !app.book.known(t))) return t;
         }
         for (EnemyType t:THREATS) if (population.containsKey(t)) return t;
         return population.keySet().iterator().next();

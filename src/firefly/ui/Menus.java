@@ -23,6 +23,9 @@ final class Menus {
         atlas = new AtlasPages(app);
     }
 
+    boolean inTrial() { return atlas.inTrial(); }
+    void openGuide() { atlas.openGuide(); }
+
     void draw(Graphics2D g) {
         app.scene.draw(g,app.time,app.screen != Screen.HOME);
         switch (app.screen) {
@@ -55,14 +58,24 @@ final class Menus {
         }
         ui.button(g,191,top+84,184,56,"森林图鉴",false,app::guide);
         ui.button(g,391,top+84,184,56,"守夜记录",false,() -> app.go(Screen.LOG));
-        Art.tower(g,TowerType.BUD,2,860,635,151,app.time,true);
-        Art.tower(g,TowerType.SPARK,1,1178,658,125,app.time,false);
-        Art.enemy(g,EnemyType.BAT,1156,146,85,app.time+.26,true);
-        Art.enemy(g,EnemyType.BAT,1233,197,56,app.time,false);
+        int trialY=top+158;
+        boolean hot=ui.over(191,trialY,384,47);
+        box(g,191,trialY,384,47,15,hot?PANEL:alpha(DEEP,228),hot?GOLD:c(0x977C56));
+        Art.enemy(g,EnemyType.REGENT,229,trialY+23,51,app.time,false);
+        label(g,"蚀日演练",265,trialY+23,19,GOLD);
+        right(g,"试用新塔与首领战  ›",555,trialY+23,16,LIGHT);
+        ui.add(191,trialY,384,47,() -> {
+            app.guide();
+            atlas.selectTrial();
+        });
+        Art.tower(g,TowerType.SPORE,2,854,637,154,app.time,true);
+        Art.tower(g,TowerType.PRISM,2,1178,656,139,app.time,false);
+        Art.enemy(g,EnemyType.REGENT,1152,179,148,app.time+.26,true);
+        Art.enemy(g,EnemyType.WICK,1253,225,66,app.time,false);
         Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
         Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"林间塔防     2.1.0",1318,779,16,MUTE);
+        right(g,"蚀日花庭     2.2.0",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -205,16 +218,18 @@ final class Menus {
         mid(g,"守夜指南",680,137,34,LIGHT);
         String[][] lines = {
                 {"守护灯屋","怪物沿小路从左向右前进，守过全部波次且灯屋生命大于零即获胜。"},
-                {"建造","先点空位再选塔，或按 1 至 5 后选空位。备战时按 Z 撤销上一步。"},
+                {"建造","先点空位再选塔，或按 1 至 7 后选空位。备战时按 Z 撤销上一步。"},
                 {"迎敌","按 Tab 侦察下一波，空格迎敌，F 切换倍速。点击怪物查看详情。"},
                 {"升级","按 U 升级，二级选进阶，三级再按 U 训练两项专长。"},
                 {"施法","按 Q 再点地图召唤流星雨，按 E 冻结全场。右键取消瞄准。"},
                 {"兵营","选中兵营后按 R 再点道路调兵，按 C 冲锋并治疗存活的守卫。"},
+                {"联动","按 6 选毒孢菇，按 7 选棱光花。让两塔射程重叠，光束可引爆毒层。"},
+                {"首领","看到蛾皇蓄力，按 E 或用沉默打断。若施法成功，敌群会获盾并加速。"},
                 {"存档","按 P 暂停后可保存并返回。只保留一份进度和最近一局录像。"},
                 {"星级","通关得一星。生命剩余至少 6 点得两星，达到 12 点得三星。"}
         };
         for(int i=0;i<lines.length;i++) {
-            int y=212+55*i;
+            int y=193+46*i;
             label(g,lines[i][0],304,y,19,GOLD);
             left(g,lines[i][1],412,y,17,LIGHT);
         }

@@ -35,7 +35,8 @@ public final class Shot {
             case BUD -> 670;
             case FROST -> 600;
             case MORTAR -> 430;
-            case SPARK, CAMP -> throw new IllegalArgumentException("雷击和士兵攻击直接结算");
+            case SPORE -> 520;
+            case SPARK, CAMP, PRISM -> throw new IllegalArgumentException("雷击、光束和士兵攻击直接结算");
         } / (double) Game.TICKS_PER_SECOND;
     }
 

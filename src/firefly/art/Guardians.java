@@ -22,6 +22,8 @@ final class Guardians {
             case FROST -> 0x72EDFF;
             case MORTAR -> 0xFF8F35;
             case SPARK -> 0xF7A3FF;
+            case SPORE -> branch == Branch.BLIGHT ? 0x78FFF2 : 0xBBFD4E;
+            case PRISM -> branch == Branch.AURORA ? 0xFF96EA : 0xFFEA73;
             case CAMP -> GOLD;
         };
         p.wash(oval(0, 31, 43, 15), 0x020C1C, 140);
@@ -49,6 +51,8 @@ final class Guardians {
             case FROST -> frost(p);
             case MORTAR -> mortar(p);
             case SPARK -> spark(p);
+            case SPORE -> GardenFlowers.spore(p, level, null);
+            case PRISM -> GardenFlowers.prism(p, level, null);
         }
     }
 

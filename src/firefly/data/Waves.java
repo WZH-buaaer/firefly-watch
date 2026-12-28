@@ -28,6 +28,7 @@ public final class Waves {
             case 2 -> maple(timeline, wave);
             case 3 -> moon(timeline, wave);
             case 4 -> marsh(timeline, wave);
+            case 5 -> garden(timeline, wave);
             default -> throw new IllegalArgumentException("关卡不存在");
         }
         return timeline.finish();
@@ -44,6 +45,7 @@ public final class Waves {
             case 2 -> 0.95 + 0.04 * n + 0.036 * n * n;
             case 3 -> 0.95 + 0.05 * n + 0.032 * n * n;
             case 4 -> 1.05 + 0.065 * n + 0.031 * n * n;
+            case 5 -> 1.12 + 0.09 * n + 0.043 * n * n;
             default -> throw new IllegalArgumentException("缺少关卡血量表");
         };
     }
@@ -238,6 +240,62 @@ public final class Waves {
                 t.south(320, 26, 3, SHAMAN, MOTH, SHELL);
             }
             default -> throw new IllegalArgumentException("紫雾沼泽波次错误");
+        }
+    }
+
+    /** 前三波依次展示叠毒、冲锋和护盾。蛾皇第一次独自进场，最后一波有援军掩护。 */
+    private static void garden(Timeline t, int wave) {
+        switch (wave) {
+            case 1 -> {
+                t.north(0, 41, 6, SLIME);
+                t.south(19, 39, 3, SLIME, SLIME);
+                t.south(258, 46, 2, SHELL);
+            }
+            case 2 -> {
+                t.north(0, 46, 3, RAM, SLIME);
+                t.south(20, 33, 4, SHELL, BAT);
+                t.north(275, 27, 3, BAT);
+            }
+            case 3 -> {
+                t.south(0, 29, 3, SLIME, WICK, SHELL);
+                t.north(20, 34, 3, RAM, SLIME, BAT);
+            }
+            case 4 -> {
+                t.north(0, 24, 3, BAT, MOTH, WICK, BAT);
+                t.south(20, 31, 3, SHELL, DRUM, RAM);
+            }
+            case 5 -> {
+                t.north(0, 34, 3, RAM, SHAMAN, SHELL, WICK);
+                t.south(14, 27, 4, MOTH, BAT, HEX);
+            }
+            case 6 -> {
+                t.north(0, 1, 1, REGENT);
+                t.south(130, 25, 3, SLIME, SHELL, SLIME);
+                t.north(205, 31, 3, MOTH, BAT);
+                t.south(355, 38, 3, RAM);
+            }
+            case 7 -> {
+                t.south(0, 28, 4, RAM, DRUM, SHAMAN);
+                t.north(12, 26, 4, HEX, WICK, BAT, MOTH);
+            }
+            case 8 -> {
+                t.north(0, 28, 4, SHELL, WICK, RAM, HEX);
+                t.south(20, 25, 5, DRUM, MOTH, BAT);
+                t.south(196, 1, 1, BOSS);
+            }
+            case 9 -> {
+                t.north(0, 24, 5, RAM, SHELL, SHAMAN);
+                t.south(12, 22, 5, BAT, WICK, DRUM, MOTH);
+                t.north(340, 19, 4, BAT);
+            }
+            case 10 -> {
+                t.north(0, 28, 3, SHELL, RAM, WICK);
+                t.south(12, 23, 3, MOTH, HEX, BAT);
+                t.south(147, 1, 1, REGENT);
+                t.north(273, 25, 3, DRUM, SHAMAN, RAM);
+                t.south(310, 22, 3, MOTH, WICK, BAT, BAT);
+            }
+            default -> throw new IllegalArgumentException("蚀日花庭波次错误");
         }
     }
 

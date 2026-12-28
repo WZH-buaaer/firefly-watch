@@ -64,7 +64,7 @@ public final class TrainingInterfaceTest {
         draw("settings");
         click(667,650);
         click(278,560);
-        click(622,687);
+        click(622,550);
         check(panel.dialog==CATALOG && panel.catalog==Branch.SHIELD,"查看专长图鉴");
         draw("catalog");
         panel.handleKey(KeyEvent.VK_ESCAPE);

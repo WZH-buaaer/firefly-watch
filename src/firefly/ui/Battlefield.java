@@ -51,18 +51,22 @@ final class Battlefield {
         if(app.playback!=null) return "录像回放    操作会按原先的顺序自动执行，按 P 暂停，按 F 调速。";
         if(app.rallying) return "调整集结点    点击绿线覆盖的道路，金圈预览警戒范围。右键取消。";
         if(app.selected>=0 && game.tower(app.selected)!=null && game.tower(app.selected).type()==TowerType.CAMP)
-            return "兵营指挥    R  调整集结点      C  冲锋并治疗守卫      U  升级或进阶      飞行敌人和兽王不会被拦截";
+            return "兵营指挥    R  调整集结点      C  冲锋并治疗守卫      U  升级或进阶      飞行敌人和首领不会被拦截";
         if(app.aiming) return "瞄准流星雨    左键点击敌群落点，右键取消。";
         if(app.blueprint!=null) return "已选 "+app.blueprint.title()+"    点击带加号的空位建造，右键取消。";
         if(app.selected>=0) return game.tower(app.selected)==null
                 ? "已选中空位    移到右侧植物上可预览射程，点击或按数字键建造。"
                 : "已选中防御塔    按 U 升级，点击目标模式更改攻击顺序。右键取消选择。";
+        if(game.stage().id()==5 && game.phase()==Phase.READY)
+            return game.wave()==5 || game.wave()==9
+                    ?"蛾皇会在 70% 和 35% 生命时蓄力。看到倒计时再按 E，或让蚀月法师沉默它。"
+                    :"花庭战术    按 6 选毒孢菇，按 7 选棱光花。让两塔射程在路上重叠，光束能引爆毒层。";
         if(game.phase()==Phase.READY && game.wave()==0) {
             return "先点地图上的加号，再选右侧植物。按 Z 撤销备战操作，按空格迎敌。";
         }
         if (!app.book.tutorialDone() && game.wave()==1 && game.phase()==Phase.ACTIVE)
             return "初次守夜    点击怪物查看弱点，按 E 冻结全场，按 Q 后点击敌群释放流星雨。按 P 暂停。";
-        return "空格  迎敌       1 至 5  选塔       R  集结       C  冲锋       Q  流星雨       E  霜之息       F  调速       P  暂停       右键  取消";
+        return "空格  迎敌       1 至 7  选塔       R  集结       C  冲锋       Q  流星雨       E  霜之息       F  调速       P  暂停       右键  取消";
     }
 
     private void header(Graphics2D g) {
@@ -135,6 +139,7 @@ final class Battlefield {
             disk(m,s.x()-1,s.y()-1,r*.51,LIGHT);
         }
         app.effects.draw(m);
+        TacticalOverlay.regent(m,game,app.playback!=null,app.time);
         if(app.aiming && ui.over(MAP_X,MAP_Y,1000,690)) {
             int x=ui.x-MAP_X, y=ui.y-MAP_Y;
             circle(m,x,y,Skill.NOVA.radius(),GOLD);
@@ -153,7 +158,7 @@ final class Battlefield {
         int level=tower==null ? 1 : tower.level();
         if(tower==null && app.selected!=-1) {
             for(TowerType t:TowerType.values()) {
-                if(game.loadout().allows(t) && ui.over(1053,143+t.ordinal()*70,270,65)) type=t;
+                if(game.loadout().allows(t) && ui.over(1053,shopY(t),270,48)) type=t;
             }
         }
         if(type!=null) circle(g,point.x(),point.y(),game.range(type,level),ACCENT[type.ordinal()]);
@@ -176,15 +181,25 @@ final class Battlefield {
 
     private void drawEnemy(Graphics2D g,Enemy e) {
         int x=(int)Math.round(e.x()), y=(int)Math.round(e.y());
-        boolean boss=e.type()==EnemyType.BOSS;
-        int size=boss?84:51;
+        boolean boss=e.type().boss();
+        int size=boss?86:e.type()==EnemyType.RAM?61:51;
+        body(g,e,x,y,size,app.time);
+        if(!app.rallying && Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
+            hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
+                    "    "+e.type().description()+"    "+TacticalOverlay.effects(e)+"    点击查看详情";
+        }
+    }
+
+    static void body(Graphics2D g, Enemy e, int x, int y, int size, double time) {
+        boolean boss=e.type().boss();
         if(e.shielded()) {
             disk(g,x,y,size*.59,alpha(ICE,67));
             g.setColor(LIGHT);
             g.setStroke(new BasicStroke(1.7f));
-            g.drawOval(x-30,y-30,60,60);
+            int r=(int)(size*.59);
+            g.drawOval(x-r,y-r,2*r,2*r);
         }
-        Art.enemy(g,e.type(),x,y,size,e.frozen()?0:app.time+x*.006,e.flip());
+        Art.enemy(g,e.type(),x,y,size,e.frozen()?0:time+x*.006,e.flip());
         if(e.frozen()) {
             disk(g,x,y,size*.51,alpha(ICE,126));
             snow(g,x,y,17,LIGHT);
@@ -196,10 +211,6 @@ final class Battlefield {
         int fill=(int)Math.ceil(w*e.hp()/e.maxHp());
         box(g,x-w/2,top,fill,5,2,e.frozen()?ICE:boss?GOLD:ROSE,null);
         TacticalOverlay.statuses(g,e,x,y,w,top);
-        if(!app.rallying && Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
-            hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
-                    "    "+e.type().description()+"    "+TacticalOverlay.effects(e)+"    点击查看详情";
-        }
     }
 
     private void sidebar(Graphics2D g) {
@@ -225,33 +236,40 @@ final class Battlefield {
         }
     }
 
+    private static int shopY(TowerType type) { return 139+51*type.ordinal(); }
+
     private void shop(Graphics2D g) {
-        label(g,app.selected>=0?"选择建造":"出战阵容",1054,118,20,LIGHT);
-        right(g,"快捷键 1 至 5",1320,118,15,MUTE);
+        label(g,app.selected>=0?"选择建造":"出战阵容",1054,116,19,LIGHT);
+        right(g,"快捷键 1 至 "+TowerType.values().length,1320,116,15,MUTE);
         for(TowerType t:TowerType.values()) {
-            int index=t.ordinal(), y=143+index*70;
+            int index=t.ordinal(), y=shopY(t);
             boolean allowed=game.loadout().allows(t);
-            boolean hot=live && ui.over(1053,y,270,65);
+            boolean hot=live && ui.over(1053,y,270,48);
             boolean available=game.coins()>=t.cost();
             Color tint=ACCENT[index];
             boolean lit=allowed && (app.blueprint==t || hot);
-            box(g,1053,y,270,65,13,lit?c(0x304E61):DEEP,lit?tint:EDGE);
-            Art.tower(g,t,1,1092,y+32,59,app.time,false);
-            label(g,t.title(),1131,y+19,18,allowed?tint:MUTE);
-            mid(g,Integer.toString(index+1),1066,y+15,12,MUTE);
+            box(g,1053,y,270,48,11,lit?c(0x304E61):DEEP,lit?tint:EDGE);
+            Art.tower(g,t,1,1092,y+23,46,app.time,false);
+            label(g,t.title(),1122,y+14,17,allowed?tint:MUTE);
+            mid(g,Integer.toString(index+1),1065,y+14,12,MUTE);
             if (!allowed) {
-                left(g,"本关不可携带",1131,y+45,15,MUTE);
-                box(g,1053,y,270,65,13,alpha(SKY,100),null);
+                left(g,"本关不可携带",1122,y+35,14,MUTE);
+                box(g,1053,y,270,48,11,alpha(SKY,90),null);
                 continue;
             }
-            coin(g,1252,y+20,9);
-            right(g,""+t.cost(),1308,y+20,17,available?GOLD:ROSE);
-            left(g,t.description(),1131,y+46,15,MUTE);
-            if(live) ui.add(1053,y,270,65,() -> app.pickType(t));
+            coin(g,1261,y+15,8);
+            right(g,""+t.cost(),1310,y+15,16,available?GOLD:ROSE);
+            left(g,t.description(),1122,y+35,14,MUTE);
+            if(live) ui.add(1053,y,270,48,() -> app.pickType(t));
             if(hot) {
+                String note=switch(t) {
+                    case SPORE -> "毒叠至 3 层，持续 3 秒。每层每半秒造成 "+number(t.power(1))+" 点伤害。";
+                    case PRISM -> "优先攻击中毒敌人。每引爆 1 层毒，追加 "+number(t.power(1))+" 点魔法伤害。";
+                    default -> t.description();
+                };
                 hint=t.title()+"    "+(t.magic()?"魔法":"物理")+"伤害 "+number(game.damage(t,1))+
                         "    "+(t==TowerType.CAMP?"部署距离 ":"射程 ")+number(game.range(t,1))+
-                        "    "+(t==TowerType.CAMP?"单兵":"单体")+" DPS "+dps(t,1,false)+"    "+t.description();
+                        "    "+(t==TowerType.CAMP?"单兵":"基础")+" DPS "+dps(t,1,false)+"    "+note;
             }
         }
     }
@@ -287,20 +305,20 @@ final class Battlefield {
             ui.button(g,1188,268,134,40,status,game.phase()==Phase.ACTIVE && tower.commandCooldown()==0,app::command);
             if(ui.over(1188,268,134,40)) hint="冲锋    恢复存活守卫 40% 生命，攻速翻倍、移速提升 50%，持续 4 秒。每座兵营单独冷却 16 秒。";
         } else {
-            String[] names={"伤害","射程","攻击间隔","单体 DPS"};
+            String[] names={"伤害","射程","攻击间隔","基础 DPS"};
             for(int i=0;i<4;i++) {
                 int y=200+25*i;
                 left(g,names[i],1059,y,17,MUTE);
                 right(g,stat(t,level,i,tower.cursed())+(level<3?"   →   "+stat(t,next,i,tower.cursed()):""),1317,y,16,i==3?MINT:LIGHT);
                 if(i==3 && ui.over(1055,y-11,264,23))
-                    hint="单体 DPS 按主目标连续普通攻击估算，计入遗物与诅咒，不计暴击、护甲、条件增伤和额外目标。";
+                    hint="基础 DPS 按主目标连续普攻估算，计入遗物与诅咒，不计毒伤、引爆、暴击、护甲与额外目标。";
             }
             String status=tower.cursed()?"受到诅咒，攻击间隔增加 50%":tower.branch()!=null?
                     Talent.of(tower.branch(),0).title()+" "+tower.rank(0)+"  /  "+Talent.of(tower.branch(),1).title()+" "+tower.rank(1)
                     :t.description();
             mid(g,status,1187,304,14,tower.cursed()?ROSE:ACCENT[t.ordinal()]);
         }
-        ui.button(g,1054,323,268,48,"目标    "+tower.target().title()+"    ›",false,() -> {
+        ui.button(g,1054,323,268,48,(t==TowerType.PRISM?"优先有毒   /   ":"目标    ")+tower.target().title()+"    ›",false,() -> {
             int mode=(tower.target().ordinal()+1)%Target.values().length;
             app.order(Op.TARGET,tower.slot(),mode);
         });
@@ -355,6 +373,9 @@ final class Battlefield {
                 x+65,609,14,wait>0?MUTE:color);
         if(wait>0) {
             box(g,x+7,623,116-116*wait/game.duration(skill),3,1,color,null);
+        }
+        if (!nova && game.enemies().stream().anyMatch(Enemy::charging)) {
+            box(g,x-1,553,132,76,12,null,wait>0?ROSE:GOLD);
         }
         if(hot) hint=skill.title()+"    "+skill.description()+"    冷却 "+number(game.duration(skill)/30.0)+" 秒";
         if(live) ui.add(x,554,130,74,() -> app.useSkill(skill));

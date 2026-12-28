@@ -39,7 +39,9 @@ final class Landscape {
         Graphics2D graphics = picture.createGraphics();
         Brush p = new Brush(graphics);
         graphics.dispose();
-        if (stage.id() == 4) {
+        if (stage.id() == 5) {
+            FlowerCourt.garden(p, random);
+        } else if (stage.id() == 4) {
             MoonMarsh.water(p, random);
         } else {
             grass(p);
@@ -181,6 +183,7 @@ final class Landscape {
         p.stroke(lanes, c.soil(), 64);
         p.stroke(lanes, mix(c.sand(), c.soil(), .30), 57);
         p.stroke(lanes, c.sand(), 50);
+        if (stage.id() == 5) FlowerCourt.paving(p, lanes, random);
         List<Point> marks = new ArrayList<>();
         for (Route route : stage.routes()) {
             for (int i = 3; i < route.length(); i += 6) {
@@ -237,6 +240,9 @@ final class Landscape {
         for (Point pt : trail) {
             if (near(x, y, pt, 32 + r)) return false;
         }
+        if (stage.id() == 5) {
+            return !near(x, y, end, r + 55) && !FlowerCourt.nearAltar(x, y, r);
+        }
         if (stage.id() == 4) {
             return !near(x, y, end, r + 55) && !MoonMarsh.nearReflection(x, y, r);
         }
@@ -273,7 +279,9 @@ final class Landscape {
         for (Plant plant : plants) {
             p.push(plant.x, plant.y, plant.size);
             if (random.nextBoolean()) p.mirror();
-            if (stage.id() == 4) {
+            if (stage.id() == 5) {
+                FlowerCourt.plant(p, plant.kind, random);
+            } else if (stage.id() == 4) {
                 MoonMarsh.plant(p, plant.kind, random);
             } else switch (plant.kind) {
                 case 0 -> Grove.pine(p, c, .34 + random.nextDouble() * .53);
