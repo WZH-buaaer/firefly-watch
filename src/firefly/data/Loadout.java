@@ -10,12 +10,13 @@ import static firefly.data.TowerType.*;
  */
 public record Loadout(int map, int mask) {
     private static final int ALL = 0b1111;
+    private static final List<TowerType> FULL_ROSTER = List.of(TowerType.values());
     private static final List<List<TowerType>> MAPS = List.of(
-            List.of(BUD, FROST, MORTAR, SPARK, CAMP, SPORE, PRISM),
+            FULL_ROSTER,
             List.of(BUD, MORTAR, SPARK, CAMP, PRISM),
             List.of(BUD, FROST, SPARK, CAMP, SPORE),
             List.of(BUD, FROST, MORTAR, CAMP, SPORE, PRISM),
-            List.of(BUD, FROST, MORTAR, SPARK, CAMP, SPORE, PRISM));
+            FULL_ROSTER, FULL_ROSTER, FULL_ROSTER);
 
     public Loadout {
         if ((mask & ~ALL) != 0) {

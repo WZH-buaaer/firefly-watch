@@ -2,6 +2,7 @@ package firefly.art;
 
 import firefly.data.Branch;
 import firefly.data.EnemyType;
+import firefly.data.Mechanism;
 import firefly.data.Stage;
 import firefly.data.TowerType;
 import java.awt.Graphics2D;
@@ -43,6 +44,15 @@ public final class Art {
         BufferedImage image = SPRITES.computeIfAbsent(new Frame(null, highlight ? 1 : 0, 120),
                 key -> raster(key.pixels(), p -> pad(p, highlight)));
         show(g, image, x, y, 70, false);
+    }
+
+    /** 机关位置由界面统一换算，地图本身不保留装置图层。待命一帧，运转六帧循环。 */
+    public static void mechanism(Graphics2D g, Mechanism.Kind kind, int x, int y,
+                                 int size, double time, boolean active) {
+        int frame = active ? 1 + Math.floorMod((int) (time * 12), 6) : 0;
+        BufferedImage image = SPRITES.computeIfAbsent(new Frame(kind, frame, pixels(g, size)),
+                key -> raster(key.pixels(), p -> Machinery.draw(p, kind, frame)));
+        show(g, image, x, y, size, false);
     }
 
     private static void pad(Brush p, boolean highlight) {

@@ -18,7 +18,9 @@ import static java.nio.file.StandardCopyOption.*;
  */
 public final class Archive {
     private static final int MAGIC = 0x464C5931; // FLY1
-    private static final int VERSION = 4;
+    // 旧版不能写回含七关成绩和机关指令的档案，分开保存，允许两个版本各自继续。
+    private static final int VERSION = 5;
+    private static final int V4 = 4;
     private static final int V3 = 3;
     private static final int V2 = 2;
     private static final int LEGACY = 1;
@@ -26,8 +28,8 @@ public final class Archive {
     private static final List<Badge> OLD_BADGES = List.of(Badge.FIRST, Badge.HANDS,
             Badge.TEAM, Badge.BRIGHT, Badge.STILL, Badge.NIGHT);
     private static final List<Difficulty> OLD_MODES = List.of(Difficulty.NORMAL, Difficulty.HARD);
-    public static final String FILE = "watch-v4.dat";
-    public static final String BACKUP = "watch-v4.bak";
+    public static final String FILE = "watch-v" + VERSION + ".dat";
+    public static final String BACKUP = "watch-v" + VERSION + ".bak";
     private static final int MAX_BYTES = 1_000_000;
     private final Path file;
     private final Path backup;
@@ -67,11 +69,11 @@ public final class Archive {
     }
 
     /**
-     * 只在没有 V4 主档和备份时导入。优先选择最新一代的主档或备份，
+     * 只在没有当前版本的主档和备份时导入。优先选择最新一代的主档或备份，
      * 避免错误地用更早的档案覆盖进度。旧文件始终只读。
      */
     private Logbook importLegacy() {
-        for (int version = V3; version >= LEGACY; version--) {
+        for (int version = V4; version >= LEGACY; version--) {
             String base = version == LEGACY ? "watch" : "watch-v" + version;
             Path primary = file.resolveSibling(base + ".dat");
             Path spare = file.resolveSibling(base + ".bak");
@@ -81,6 +83,7 @@ public final class Archive {
                 try {
                     Logbook profile = read(candidate, version);
                     warning = switch (version) {
+                        case V4 -> "已继承 2.2 战绩、断点、录像和设置，保留原档案";
                         case V3 -> "已继承 2.1 战绩、断点、录像和设置，保留原档案";
                         case V2 -> "已继承 2.0 战绩、断点与录像，保留原档案";
                         default -> "已继承旧版战绩和勋章，原进度与录像留在旧档案";

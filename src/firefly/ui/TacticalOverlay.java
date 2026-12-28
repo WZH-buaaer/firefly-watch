@@ -97,7 +97,7 @@ final class TacticalOverlay {
 
     /** 位置在日环上方的留白区。倒计时直接读取战斗帧，暂停、回放与三倍速一致。 */
     static void regent(Graphics2D g, Game game, boolean replay, double time) {
-        if (game.stage().id()!=5) return;
+        if (game.stage().id()<5) return;
         for(Enemy e:game.enemies()) {
             if(e.type()!=EnemyType.REGENT) continue;
             boolean charge=e.charging();
@@ -162,12 +162,12 @@ final class TacticalOverlay {
         double reach=game.range(tower.type(),tower.level());
         for(Route route:game.stage().routes()) {
             for (Point p:route.points()) {
-                if (p.x()>=26 && p.x()<=974 && p.y()>=26 && p.y()<=664 && p.distance(camp)<=reach) {
+                if (p.x()>=26 && p.x()<=game.stage().width()-26 && p.y()>=26 && p.y()<=game.stage().height()-26 && p.distance(camp)<=reach) {
                     disk(g,p.x(),p.y(),3,alpha(MINT,180));
                 }
             }
         }
-        if(mx<0 || mx>=1000 || my<0 || my>=690) return;
+        if(mx<0 || mx>=game.stage().width() || my<0 || my>=game.stage().height()) return;
         Point site=game.rallyPoint(tower.slot(),mx,my);
         if (site==null) {
             line(g,mx-8,my-8,mx+8,my+8,4,ROSE);

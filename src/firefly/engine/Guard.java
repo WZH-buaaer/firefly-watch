@@ -76,6 +76,11 @@ public final class Guard {
         }
     }
 
+    /** 水闸可能在两帧之间冲走目标，围攻该目标的士兵都必须即时脱离。 */
+    void disengage(Enemy enemy) {
+        if (engaged == enemy) release();
+    }
+
     void restore(double amount) {
         if (alive()) hp = Math.min(maxHp(), hp + amount);
     }

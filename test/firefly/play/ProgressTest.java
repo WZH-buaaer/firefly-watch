@@ -25,7 +25,8 @@ public final class ProgressTest {
     private static void restrictions() {
         List<Set<TowerType>> banned = List.of(
                 Set.of(), Set.of(TowerType.FROST, TowerType.SPORE),
-                Set.of(TowerType.MORTAR, TowerType.PRISM), Set.of(TowerType.SPARK), Set.of());
+                Set.of(TowerType.MORTAR, TowerType.PRISM), Set.of(TowerType.SPARK),
+                Set.of(), Set.of(), Set.of());
         check(Atlas.size()==banned.size() && TowerType.values().length==7, "关卡或塔种数量有误");
         for (int map=1; map<=Atlas.size(); map++) {
             Session session = new Session(Atlas.stage(map), Difficulty.NORMAL, 83, 15);

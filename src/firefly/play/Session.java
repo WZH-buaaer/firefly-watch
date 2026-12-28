@@ -55,7 +55,7 @@ public final class Session {
         if (last.tick() != game.tick()) return false;
         return switch (last.op()) {
             case BUILD, UPGRADE, SPECIALIZE, TRAIN, RALLY, SELL, TARGET -> true;
-            case START, CHOOSE, FREEZE, NOVA, COMMAND -> false;
+            case START, CHOOSE, FREEZE, NOVA, COMMAND, ACTIVATE -> false;
         };
     }
 

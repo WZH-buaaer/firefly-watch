@@ -72,13 +72,13 @@ public final class EclipseTest {
         check(!REGENT.blockable() && REGENT.flying() && REGENT.boss(), "蛾皇是飞行首领");
         check(BOSS.boss() && !BOSS.flying() && !BOSS.blockable(), "旧首领仍是不可拦截的地面单位");
         for (EnemyType type : List.of(RAM, WICK, REGENT)) {
-            for (int map = 1; map <= 5; map++) {
+            for (int map = 1; map <= Atlas.size(); map++) {
                 Stage stage = Atlas.stage(map);
                 boolean found = false;
                 for (int wave = 1; wave <= stage.waves(); wave++) {
                     found |= Waves.plan(stage, wave, Difficulty.NORMAL).stream().anyMatch(s -> s.type() == type);
                 }
-                check(found == (map == 5), "新敌人只在第五关出现");
+                check(found == (map >= 5), "花庭敌人从第五关起登场");
             }
         }
     }

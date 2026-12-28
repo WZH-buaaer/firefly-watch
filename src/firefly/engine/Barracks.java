@@ -34,8 +34,8 @@ final class Barracks {
         Point selected = null;
         for (Route road : game.stage().routes()) {
             for (Point candidate : road.points()) {
-                if (candidate.x() < 26 || candidate.x() > 974 ||
-                        candidate.y() < 26 || candidate.y() > 664) continue;
+                if (candidate.x() < 26 || candidate.x() > game.stage().width() - 26 ||
+                        candidate.y() < 26 || candidate.y() > game.stage().height() - 26) continue;
                 if (candidate.distance(camp.center()) > reach) continue;
                 double distance = candidate.distance(target);
                 if (distance < best) {

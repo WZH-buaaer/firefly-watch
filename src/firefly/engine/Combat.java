@@ -33,10 +33,29 @@ final class Combat {
     private final List<Shot> shots = new ArrayList<>();
     private final List<Enemy> enemyView = Collections.unmodifiableList(enemies);
     private final List<Shot> shotView = Collections.unmodifiableList(shots);
+    private final List<MechanismState> mechanisms;
 
     Combat(Game game, long seed) {
         this.game = game;
         this.attackRandom = new Random(seed);
+        mechanisms = game.stage().mechanisms().stream()
+                .map(spec -> new MechanismState(spec, game, enemyView)).toList();
+    }
+
+    MechanismState mechanism(int index) {
+        return index < 0 || index >= mechanisms.size() ? null : mechanisms.get(index);
+    }
+
+    boolean activate(int index) {
+        MechanismState state = mechanism(index);
+        if (state == null || !state.activate()) return false;
+        summonWisps();
+        settle();
+        return true;
+    }
+
+    void endMechanisms() {
+        for (MechanismState state : mechanisms) state.endWave();
     }
 
     List<Enemy> enemies() {
@@ -90,6 +109,8 @@ final class Combat {
             if (enemy.tickBurn()) game.emit(Fx.area(Kind.HIT,enemy.x(),enemy.y(),10));
             if (enemy.tickPoison()) game.emit(Fx.area(Kind.SPORE,enemy.x(),enemy.y(),13));
         }
+        // 机关伤害与持续伤害同阶段结算，阵亡的光环单位不能再给同伴增益。
+        for (MechanismState state : mechanisms) state.advance();
         for (Enemy source : enemies) {
             if (!source.canCast()) continue;
             switch (source.type()) {

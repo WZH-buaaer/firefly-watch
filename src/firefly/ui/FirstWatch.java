@@ -66,8 +66,12 @@ final class FirstWatch {
     }
 
     /** 同波多种新敌按出场先后排队。只占用下方进度区，保留剩余计数和所有作战按钮。 */
+    boolean hasCard() {
+        return !pending.isEmpty() && app.book.tips() && app.game.phase()==Phase.ACTIVE;
+    }
+
     boolean card(Graphics2D g) {
-        if(pending.isEmpty() || !app.book.tips() || app.game.phase()!=Phase.ACTIVE) return false;
+        if(!hasCard()) return false;
         EnemyType type=pending.peekFirst();
         Controls ui=app.controls;
         Color accent=FieldGuide.tint(type);
@@ -109,9 +113,10 @@ final class FirstWatch {
         if (!teach) {
             var fresh=forecast.keySet().stream().filter(t -> !app.book.known(t)).toList();
             int count=app.game.stage().routes().size();
-            String lane=count==1?"单路进攻":"双路进攻";
+            String lane="单双三四".charAt(count-1)+"路进攻";
             String tip="Tab 查看路线与布阵建议";
             if(forecast.containsKey(EnemyType.REGENT)) tip="蛾皇蓄力时按 E 打断";
+            else if(count>=3 && app.game.wave()==0) tip=count==3?"开闸将地面敌人冲回弯道":"在铁桥上拦敌，再启动喷口";
             else if(app.game.stage().id()==5 && app.game.wave()==0) tip="先建毒孢菇，再配棱光花";
             else if(!fresh.isEmpty()) {
                 tip="新敌  "+fresh.get(0).title();
@@ -144,7 +149,12 @@ final class FirstWatch {
             outline(g,1053,701,270,58);
         } else if(!scouted) {
             title="侦察第一波";
-            instruction=garden?"按 6 选毒孢菇，按 7 选棱光花。":"点下方侦察，或直接按 1 选射手。";
+            instruction=switch(app.game.stage().id()) {
+                case 5 -> "按 6 选毒孢菇，按 7 选棱光花。";
+                case 6 -> "在水闸旁布塔，开闸击退地面敌人。";
+                case 7 -> "四路汇合时，按 J 启动铁桥喷口。";
+                default -> "点下方侦察，或直接按 1 选射手。";
+            };
             outline(g,1053,641,270,49);
         } else {
             title="建造第一座塔";

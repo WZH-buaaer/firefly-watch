@@ -22,6 +22,9 @@ final class Effects {
             double lifespan=switch(fx.kind()) {
                 case HIT -> .14;
                 case SPARK, BEAM -> .24;
+                case BALLISTA -> .34;
+                case VOLCANO -> .49;
+                case SLUICE -> .88;
                 case SPORE -> fx.radius()<=15?.26:.48;
                 case BARRIER -> .38;
                 case BREAK, ECLIPSE -> 1.25;
@@ -37,7 +40,7 @@ final class Effects {
         active.removeIf(a -> time-a.born()>=a.lifetime());
     }
 
-    void draw(Graphics2D g) {
+    void draw(Graphics2D g,int mapWidth) {
         for(Burst b:active) {
             Fx fx=b.event();
             int x=(int)fx.x(), y=(int)fx.y();
@@ -50,7 +53,9 @@ final class Effects {
                 case BLAST -> ACCENT[2];
                 case HEAL, BUILD -> MINT;
                 case LEAK -> ROSE;
-                case BEAM -> GOLD;
+                case BEAM, BALLISTA -> GOLD;
+                case SLUICE -> ICE;
+                case VOLCANO -> c(0xFF8639);
                 case SPORE -> c(0xB9F675);
                 case BARRIER, BREAK -> ICE;
                 case ECLIPSE, RITUAL -> c(0xFFA1E1);
@@ -59,6 +64,8 @@ final class Effects {
             switch(fx.kind()) {
                 case HIT -> star(g,x,y,17*(1-life),6,fade);
                 case SPARK -> lightning(g,fx,fade);
+                case BALLISTA -> bolt(g,fx,life,fade);
+                case VOLCANO, SLUICE -> pulse(g,fx,life,fade);
                 case BEAM -> beam(g,fx,life,fade);
                 case SPORE -> {
                     double r=fx.radius()*(.3+.7*life);
@@ -94,11 +101,43 @@ final class Effects {
                     if(fx.kind()!=Fx.Kind.BARRIER) scatter(g,x,y,life,fade,r+14);
                     if (fx.kind()==Fx.Kind.BREAK || fx.kind()==Fx.Kind.ECLIPSE) {
                         String title=fx.kind()==Fx.Kind.BREAK?"打断成功":"蚀日 · 敌群获盾加速";
-                        int center=Math.max(114,Math.min(886,x)), top=(int)(y-77-22*life);
+                        int center=Math.max(114,Math.min(mapWidth-114,x)), top=(int)(y-77-22*life);
                         box(g,center-106,top-17,212,34,12,alpha(SKY,fade.getAlpha()),fade);
                         mid(g,title,center,top,18,fade);
                     }
                 }
+            }
+        }
+    }
+
+    private void bolt(Graphics2D g,Fx fx,double life,Color fade) {
+        double t=Math.min(1,life*2.4), tail=Math.max(0,t-.65);
+        double dx=fx.toX()-fx.x(), dy=fx.toY()-fx.y();
+        double x=fx.x()+t*dx, y=fx.y()+t*dy;
+        line(g,fx.x()+dx*tail,fx.y()+dy*tail,x,y,8,alpha(fade,fade.getAlpha()/2));
+        line(g,fx.x()+dx*tail,fx.y()+dy*tail,x,y,3,alpha(LIGHT,fade.getAlpha()));
+        star(g,x,y,13,4,fade);
+        if(t==1) scatter(g,(int)x,(int)y,life,fade,46);
+    }
+
+    private void pulse(Graphics2D g,Fx fx,double life,Color fade) {
+        double x=fx.x(), y=fx.y(), r=fx.radius();
+        boolean water=fx.kind()==Fx.Kind.SLUICE;
+        double wave=r*Math.sqrt(life);
+        disk(g,x,y,wave,alpha(fade,fade.getAlpha()/6));
+        g.setStroke(new BasicStroke(water?5:3));
+        g.setColor(fade);
+        g.draw(new Ellipse2D.Double(x-wave,y-wave,2*wave,2*wave));
+        for(int i=0;i<25;i++) {
+            double angle=2.4*i;
+            double d=water ? wave*(.76+.08*(i%4)) : r*(.27+.13*(i%6));
+            double px=x+Math.cos(angle)*d, py=y+Math.sin(angle)*d;
+            if(water) {
+                disk(g,px,py,6-4*life,alpha(LIGHT,fade.getAlpha()));
+            } else {
+                double height=life*(1-life)*(76+28*(i%4));
+                line(g,px,py,px-4,py-height,7,alpha(fade,fade.getAlpha()/2));
+                star(g,px-4,py-height,9,4,alpha(GOLD,fade.getAlpha()));
             }
         }
     }

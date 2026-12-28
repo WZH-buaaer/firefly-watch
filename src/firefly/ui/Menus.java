@@ -75,7 +75,7 @@ final class Menus {
         Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
         Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"蚀日花庭     2.2.0",1318,779,16,MUTE);
+        right(g,"潮汐与熔火     2.3.0",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -87,7 +87,7 @@ final class Menus {
     }
 
     private void maps(Graphics2D g) {
-        heading(g,"选择林地",() -> app.go(Screen.HOME));
+        heading(g,"选择战场",() -> app.go(Screen.HOME));
         atlas.maps(g);
     }
 
@@ -225,11 +225,13 @@ final class Menus {
                 {"兵营","选中兵营后按 R 再点道路调兵，按 C 冲锋并治疗存活的守卫。"},
                 {"联动","按 6 选毒孢菇，按 7 选棱光花。让两塔射程重叠，光束可引爆毒层。"},
                 {"首领","看到蛾皇蓄力，按 E 或用沉默打断。若施法成功，敌群会获盾并加速。"},
+                {"大地图","滚轮缩放，按住右键拖动或点击小地图移动视野，按 0 回到全图。"},
+                {"机关","指向机关查看范围。敌人进入后，点击亮起的机关或按 J、K、L。"},
                 {"存档","按 P 暂停后可保存并返回。只保留一份进度和最近一局录像。"},
                 {"星级","通关得一星。生命剩余至少 6 点得两星，达到 12 点得三星。"}
         };
         for(int i=0;i<lines.length;i++) {
-            int y=193+46*i;
+            int y=187+39*i;
             label(g,lines[i][0],304,y,19,GOLD);
             left(g,lines[i][1],412,y,17,LIGHT);
         }

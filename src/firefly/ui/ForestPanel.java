@@ -36,6 +36,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     final FirstWatch lessons = new FirstWatch(this);
     final Preferences settings = new Preferences(this);
     final Controls controls = new Controls();
+    final BattleCamera camera = new BattleCamera();
+    final Expedition expedition = new Expedition(this);
     final EclipseTrial trial = new EclipseTrial(this);
     final Landscape scene = new Landscape();
     final Logbook book;
@@ -85,7 +87,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
                 requestFocusInWindow();
                 locateMouse(e);
                 if (SwingUtilities.isRightMouseButton(e)) {
-                    if (dialog == Dialog.NONE) clearSelection();
+                    if (canNavigate() && camera.zoomed() && camera.contains(controls)) camera.beginDrag(controls);
+                    else if (dialog == Dialog.NONE) clearSelection();
                 } else if (SwingUtilities.isLeftMouseButton(e)) {
                     controls.press();
                 }
@@ -94,13 +97,26 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             @Override public void mouseDragged(MouseEvent e) {
                 locateMouse(e);
                 settings.drag();
+                if (canNavigate()) camera.drag(controls);
+                repaint();
             }
-            @Override public void mouseReleased(MouseEvent e) { settings.release(); }
+            @Override public void mouseReleased(MouseEvent e) {
+                settings.release();
+                if (SwingUtilities.isRightMouseButton(e) && camera.release() && canNavigate()) clearSelection();
+                repaint();
+            }
+            @Override public void mouseWheelMoved(MouseWheelEvent e) {
+                locateMouse(e);
+                if (!canNavigate() || !camera.contains(controls)) return;
+                camera.magnify(-e.getPreciseWheelRotation(),controls.x-MAP_X,controls.y-MAP_Y);
+                repaint();
+            }
             @Override public void mouseMoved(MouseEvent e) { locateMouse(e); }
             @Override public void mouseExited(MouseEvent e) { controls.x = controls.y = -1; }
         };
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
+        addMouseWheelListener(mouse);
         Set<Integer> down = new java.util.HashSet<>();
         addKeyListener(new KeyAdapter() {
             @Override public void keyPressed(KeyEvent e) {
@@ -112,6 +128,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         addFocusListener(new FocusAdapter() {
             @Override public void focusLost(FocusEvent e) {
                 down.clear();
+                camera.release();
                 settings.release();
             }
         });
@@ -128,6 +145,11 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         if (!GraphicsEnvironment.isHeadless()) score.setEnabled(musicEnabled);
         clock.start();
         requestFocusInWindow();
+    }
+
+    private boolean canNavigate() {
+        return screen==Screen.PLAY && dialog==Dialog.NONE && camera.large()
+                && !ended() && game.phase()!=Phase.CHOICE;
     }
 
     private double scale() {
@@ -218,6 +240,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     private void resetBattle() {
         go(Screen.PLAY);
+        camera.reset(game.stage());
         speed = 1;
         lessons.reset();
         earned = Set.of();
@@ -380,7 +403,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         cue(switch (op) {
             case BUILD, UPGRADE, CHOOSE, SPECIALIZE, TRAIN, RALLY -> Cue.BUILD;
             case START -> Cue.START;
-            case NOVA, FREEZE, COMMAND -> Cue.SKILL;
+            case NOVA, FREEZE, COMMAND, ACTIVATE -> Cue.SKILL;
             default -> Cue.CLICK;
         });
         afterChange(phase);
@@ -425,7 +448,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void clickField() {
-        int x = controls.x - MAP_X, y = controls.y - MAP_Y;
+        if (!camera.contains(controls)) return;
+        int x=camera.worldX(controls), y=camera.worldY(controls);
         if (rallying) {
             if (order(Op.RALLY,selected,Order.rallyKey(x,y))) {
                 rallying = false;
@@ -437,6 +461,13 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             if (order(Op.NOVA,x,y)) clearSelection();
             else notice("范围内没有敌人，技能尚未消耗");
             return;
+        }
+        if (blueprint==null) {
+            int device=expedition.deviceAt(x,y);
+            if (device>=0) {
+                expedition.use(device);
+                return;
+            }
         }
         int slot = slotAt(x,y);
         if (slot == -1) {
@@ -647,6 +678,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         if (screen != Screen.PLAY || ended()) return;
         if (key == KeyEvent.VK_P) { dialog = Dialog.PAUSE; return; }
         if (key == KeyEvent.VK_F) { cycleSpeed(); return; }
+        if (canNavigate() && camera.key(key)) return;
         if (playback != null) return;
         int index = key - KeyEvent.VK_1;
         if (game.phase() == Phase.CHOICE) {
@@ -655,6 +687,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             }
             return;
         }
+        if (key>=KeyEvent.VK_J && key<=KeyEvent.VK_L) expedition.use(key-KeyEvent.VK_J);
         if (index >= 0 && index < TowerType.values().length) pickType(TowerType.values()[index]);
         if (key == KeyEvent.VK_Z) undo();
         if (key == KeyEvent.VK_SPACE) launch();
@@ -681,8 +714,9 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         if (time < messageUntil && !message.isEmpty()) {
             if (screen==Screen.PLAY && dialog==Dialog.NONE) {
                 // 战斗中的提示暂时替换底部操作说明，避免挡住金币、波数或首领血条。
-                box(g,17,785,W-123,33,8,SKY,null);
-                label(g,message,27,801,17,GOLD);
+                int x=camera.large()?Expedition.HINT_X:27;
+                box(g,x-6,785,W-x-102,33,8,SKY,null);
+                label(g,message,x,801,17,GOLD);
             } else {
                 int width = Math.max(265,20*message.length()+44);
                 box(g,(W-width)/2,17,width,48,18,DEEP,GOLD);

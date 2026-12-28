@@ -147,7 +147,9 @@ final class FieldGuide {
 
     private static final int MAP_LEFT=168, MAP_TOP=206;
     private static final int WIDTH=478, HEIGHT=330;
-    private static final double SCALE=WIDTH/1000.0;
+    private static final Color[] LANES={MINT, ICE, GOLD, c(0xFFA5DA)};
+
+    static Color laneColor(int index) { return LANES[index]; }
 
     static void scout(Graphics2D g, ForestPanel app) {
         Controls ui=app.controls;
@@ -170,7 +172,11 @@ final class FieldGuide {
             ui.button(g,754,606,365,48,"按建议建造",true,() -> {
                 app.dialog=ForestPanel.Dialog.NONE;
                 app.clearSelection();
-                app.order(Op.BUILD,plan.slot(),plan.type().ordinal());
+                if (app.order(Op.BUILD,plan.slot(),plan.type().ordinal()) && app.camera.zoomed()) {
+                    var stage=app.game.stage();
+                    Point p=stage.slots().get(plan.slot());
+                    app.camera.center(p.x()/stage.width(),p.y()/stage.height());
+                }
             });
         } else {
             label(g,"当前没有合适的新塔可建",700,493,20,GOLD);
@@ -178,7 +184,7 @@ final class FieldGuide {
         }
         ui.button(g,255,606,304,48,"返回布阵",false,() -> app.dialog=ForestPanel.Dialog.NONE);
         if (app.scout.lanes().size()>1) {
-            mid(g,"将鼠标移到上路或下路统计处，可单独查看该路的进攻路线。",680,679,15,MUTE);
+            mid(g,"将鼠标移到路线统计上，可单独查看该路的进攻方向。",680,679,15,MUTE);
         }
     }
 
@@ -203,18 +209,24 @@ final class FieldGuide {
         for (var entry:enemies.entrySet()) {
             EnemyType t=entry.getKey();
             boolean fresh=!app.book.known(t);
-            int x=680+i%4*130, y=235+i/4*61;
-            boolean hot=ui.over(x,y,123,54);
-            box(g,x,y,123,54,11,hot?PANEL:DEEP,hot?GOLD:fresh?alpha(GOLD,150):EDGE);
+            boolean dense=enemies.size()>8;
+            int cols=dense?5:4, span=520/cols, w=span-7;
+            int x=680+i%cols*span, y=235+i/cols*61;
+            boolean hot=ui.over(x,y,w,54);
+            box(g,x,y,w,54,11,hot?PANEL:DEEP,hot?GOLD:fresh?alpha(GOLD,150):EDGE);
             if (hot) focus=t;
-            Art.enemy(g,t,x+26,y+26,45,app.time,false);
-            label(g,t.title(),x+53,y+16,15,hot?GOLD:LIGHT);
-            left(g,"× "+entry.getValue(),x+53,y+39,15,MUTE);
+            Art.enemy(g,t,x+(dense?19:26),y+26,dense?36:45,app.time,false);
+            int textX=x+(dense?39:53);
+            label(g,t.title(),textX,y+16,dense?14:15,hot?GOLD:LIGHT);
+            left(g,"× "+entry.getValue(),textX,y+39,dense?14:15,MUTE);
             if (fresh) {
-                box(g,x+93,y+28,23,20,5,GOLD,null);
-                mid(g,"新",x+105,y+38,13,INK);
+                if (dense) disk(g,x+w-9,y+38,4,GOLD);
+                else {
+                    box(g,x+93,y+28,23,20,5,GOLD,null);
+                    mid(g,"新",x+105,y+38,13,INK);
+                }
             }
-            ui.add(x,y,123,54,() -> app.inspect(t,null));
+            ui.add(x,y,w,54,() -> app.inspect(t,null));
             count+=entry.getValue();
             i++;
         }
@@ -236,32 +248,54 @@ final class FieldGuide {
         m.drawImage(app.mapImage(game.stage().id()),0,0,WIDTH,HEIGHT,null);
 
         int lanes=app.scout.lanes().size();
+        double scale=WIDTH/(double)game.stage().width();
         int selected=-1;
+        int span=lanes>2 ? WIDTH/2 : WIDTH;
         for(int i=0; i<lanes; i++) {
-            if (lanes>1 && app.controls.over(MAP_LEFT,541+i*26,WIDTH,26)) selected=i;
+            int x=MAP_LEFT+(i/2)*span, y=541+(i%2)*26;
+            if (lanes>1 && app.controls.over(x,y,span,26)) selected=i;
         }
         for(int i=0; i<lanes; i++) {
-            Color hue=i==0 ? MINT : ICE;
+            Color hue=laneColor(i);
             var info=app.scout.lanes().get(i);
             if (info.count()>0 && (selected<0 || selected==i)) {
-                arrows(m,game.stage().routes().get(i),hue,app.time,i,lanes);
+                arrows(m,game.stage().routes().get(i),hue,app.time,i,selected<0?lanes:1,scale);
             }
-            int row=(lanes==1?566:554)+i*26;
-            if (selected==i) box(g,MAP_LEFT,row-12,WIDTH,24,6,alpha(hue,18),null);
-            disk(g,MAP_LEFT+14,row,5,hue);
-            label(g,lanes==1?"主路":i==0?"上路":"下路",MAP_LEFT+30,row,16,hue);
-            left(g,"共 "+info.count()+" 只",MAP_LEFT+115,row,16,LIGHT);
-            left(g,"重甲 "+info.armorCount()+" 只",MAP_LEFT+240,row,16,MUTE);
-            left(g,"高速 "+info.fastCount()+" 只",MAP_LEFT+365,row,16,MUTE);
+            int row=(lanes==1?566:554)+(i%2)*26;
+            int x=MAP_LEFT+(i/2)*span;
+            if (selected==i) box(g,x,row-12,span,24,6,alpha(hue,35),null);
+            disk(g,x+11,row,5,hue);
+            if (lanes>2) {
+                int entrance=(int)(game.stage().routes().get(i).at(0).y()*scale);
+                disk(m,14,entrance,12,SKY);
+                mid(m,""+(char)('A'+i),14,entrance,15,hue);
+                label(g,(char)('A'+i)+" 路",x+22,row,15,hue);
+                left(g,info.count()+" 只",x+70,row,15,LIGHT);
+                left(g,"重甲 "+info.armorCount(),x+120,row,14,MUTE);
+                left(g,"高速 "+info.fastCount(),x+180,row,14,MUTE);
+            } else {
+                label(g,lanes==1?"主路":i==0?"上路":"下路",x+30,row,16,hue);
+                left(g,"共 "+info.count()+" 只",x+115,row,16,LIGHT);
+                left(g,"重甲 "+info.armorCount()+" 只",x+240,row,16,MUTE);
+                left(g,"高速 "+info.fastCount()+" 只",x+365,row,16,MUTE);
+            }
+        }
+        for (var spec:game.stage().mechanisms()) {
+            var p=spec.center();
+            int x=(int)(p.x()*scale), y=(int)(p.y()*scale);
+            if (app.controls.over(MAP_LEFT+x-14,MAP_TOP+y-14,28,28)) {
+                disk(m,x,y,spec.kind().radius()*scale,alpha(Expedition.tint(spec.kind()),96));
+            }
+            Art.mechanism(m,spec.kind(),x,y,26,app.time,false);
         }
         for(Tower tower:game.towers()) {
             Point p=game.stage().slots().get(tower.slot());
-            Art.tower(m,tower.type(),tower.level(),px(p.x()),px(p.y()),36,app.time,tower.flip(),tower.branch());
+            Art.tower(m,tower.type(),tower.level(),px(scale,p.x()),px(scale,p.y()),lanes>2?26:36,app.time,tower.flip(),tower.branch());
         }
         if(plan!=null) {
             Point p=game.stage().slots().get(plan.slot());
-            int x=px(p.x()), y=px(p.y());
-            int radius=px(game.range(plan.type(),1));
+            int x=px(scale,p.x()), y=px(scale,p.y());
+            int radius=px(scale,game.range(plan.type(),1));
             disk(m,x,y,radius,alpha(GOLD,46));
             m.setColor(GOLD);
             m.setStroke(new BasicStroke(2));
@@ -271,8 +305,8 @@ final class FieldGuide {
             if (plan.type()==TowerType.CAMP) {
                 Point post=game.defaultRally(plan.slot());
                 if (post!=null) {
-                    disk(m,px(post.x()),px(post.y()),px(Game.guardRange(null)),alpha(MINT,80));
-                    TacticalOverlay.flag(m,new Point(px(post.x()),px(post.y())),MINT);
+                    disk(m,px(scale,post.x()),px(scale,post.y()),px(scale,Game.guardRange(null)),alpha(MINT,80));
+                    TacticalOverlay.flag(m,new Point(px(scale,post.x()),px(scale,post.y())),MINT);
                 }
             }
         }
@@ -280,22 +314,23 @@ final class FieldGuide {
         box(g,MAP_LEFT,MAP_TOP,WIDTH,HEIGHT,12,null,EDGE);
     }
 
-    private static int px(double distance) {
-        return (int)Math.round(SCALE*distance);
+    private static int px(double scale,double distance) {
+        return (int)Math.round(scale*distance);
     }
 
-    /** 取道路切线旋转箭头。分线时反向偏移，沿共用路段也能同时看清两种颜色。 */
-    private static void arrows(Graphics2D g,Route route,Color hue,double time,int lane,int lanes) {
+    /** 取道路切线旋转箭头。分线时反向偏移，沿共用路段也能同时看清各路颜色。 */
+    private static void arrows(Graphics2D g,Route route,Color hue,double time,int lane,int lanes,double scale) {
         Path2D shape=new Path2D.Double();
         shape.moveTo(-5,-5);
         shape.lineTo(4,0);
         shape.lineTo(-5,5);
-        double offset=lanes==1 ? 0 : lane==0 ? -4 : 4;
-        double first=(time*84+lane*58)%116;
-        for (double d=first;d<route.length()-60;d+=116) {
+        double offset=lanes==1 ? 0 : (lane-(lanes-1)*.5)*6;
+        double spacing=56/scale;
+        double first=(time*84+lane*spacing/lanes)%spacing;
+        for (double d=first;d<route.length()-60;d+=spacing) {
             Point p=route.at(d), ahead=route.at(d+8);
             Graphics2D symbol=(Graphics2D)g.create();
-            symbol.translate(p.x()*SCALE,p.y()*SCALE);
+            symbol.translate(p.x()*scale,p.y()*scale);
             symbol.rotate(Math.atan2(ahead.y()-p.y(),ahead.x()-p.x()));
             symbol.translate(0,offset);
             symbol.setColor(alpha(SKY,198));

@@ -35,11 +35,15 @@ final class Landscape {
     }
 
     BufferedImage image() {
-        BufferedImage picture = new BufferedImage(1000, 690, BufferedImage.TYPE_INT_RGB);
+        BufferedImage picture = new BufferedImage(stage.width(), stage.height(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = picture.createGraphics();
         Brush p = new Brush(graphics);
         graphics.dispose();
-        if (stage.id() == 5) {
+        if (stage.id() == 7) {
+            FireRift.ground(p, stage, random);
+        } else if (stage.id() == 6) {
+            Tideway.ground(p, stage, random);
+        } else if (stage.id() == 5) {
             FlowerCourt.garden(p, random);
         } else if (stage.id() == 4) {
             MoonMarsh.water(p, random);
@@ -54,7 +58,7 @@ final class Landscape {
             bridge(p, 610, 148);
             bridge(p, 610, 533);
         }
-        trees(p);
+        if (stage.id() <= 5) trees(p);
         if (stage.id() == 4) MoonMarsh.mist(p, random);
         twilight(p);
         for (Route route : stage.routes()) {
@@ -63,24 +67,25 @@ final class Landscape {
         }
         p.glow(end.x(), end.y() - 7, 100, 0xFFB843, 141);
         Art.cottage(p.g, (int) end.x(), (int) end.y() - 16, 136);
-        lights(p);
+        if (stage.id() <= 5) lights(p);
         p.dispose();
         return picture;
     }
 
     /** 边缘的冷色阴影使中央可操作区域更突出。 */
     private void twilight(Brush p) {
-        for (int edge : new int[]{0, 690}) {
-            int inner = edge == 0 ? 86 : 594;
+        int w = stage.width(), h = stage.height();
+        for (int edge : new int[]{0, h}) {
+            int inner = edge == 0 ? 86 : h - 96;
             p.g.setPaint(new GradientPaint(0, edge, alpha(0x091432, 155),
                     0, inner, alpha(0x091432, 0)));
-            p.g.fillRect(0, Math.min(edge, inner), 1000, Math.abs(edge - inner));
+            p.g.fillRect(0, Math.min(edge, inner), w, Math.abs(edge - inner));
         }
-        for (int edge : new int[]{0, 1000}) {
-            int inner = edge == 0 ? 63 : 937;
+        for (int edge : new int[]{0, w}) {
+            int inner = edge == 0 ? 63 : w - 63;
             p.g.setPaint(new GradientPaint(edge, 0, alpha(0x091432, 108),
                     inner, 0, alpha(0x091432, 0)));
-            p.g.fillRect(Math.min(edge, inner), 0, Math.abs(edge - inner), 690);
+            p.g.fillRect(Math.min(edge, inner), 0, Math.abs(edge - inner), h);
         }
     }
 
@@ -177,16 +182,25 @@ final class Landscape {
             for (Point q : route.points()) lanes.lineTo(q.x(), q.y());
         }
         // 先合并路径再描边，避免相交路段出现多余的边线。
-        p.stroke(lanes, mix(c.grass(), c.floor(), .32), 87);
+        if (stage.id() == 6 || stage.id() == 7) {
+            causeway(p, lanes);
+        } else {
+            p.stroke(lanes, mix(c.grass(), c.floor(), .32), 87);
+        }
         p.stroke(lanes, c.shade(), 74);
         p.stroke(lanes, mix(c.soil(), c.shade(), .45), 69);
         p.stroke(lanes, c.soil(), 64);
         p.stroke(lanes, mix(c.sand(), c.soil(), .30), 57);
         p.stroke(lanes, c.sand(), 50);
         if (stage.id() == 5) FlowerCourt.paving(p, lanes, random);
+        if (stage.id() == 6 || stage.id() == 7) {
+            paving(p, lanes);
+            if (stage.id() == 6) Tideway.bridges(p);
+            else FireRift.bridge(p);
+        }
         List<Point> marks = new ArrayList<>();
         for (Route route : stage.routes()) {
-            for (int i = 3; i < route.length(); i += 6) {
+            for (int i = 3; stage.id() <= 5 && i < route.length(); i += 6) {
                 Point pos = route.at(i);
                 Point next = route.at(i + 1);
                 p.push(pos.x(), pos.y(), 1);
@@ -204,11 +218,42 @@ final class Landscape {
                 for (int dx : new int[] {-7, 3}) {
                     Shape chevron = poly(dx - 3, -10, dx + 5, 0, dx - 3, 10,
                             dx - 9, 10, dx - 1, 0, dx - 9, -10);
-                    p.wash(chevron, LIGHT, i == 49 ? 230 : 147);
+                    if (stage.id() == 6 || stage.id() == 7) {
+                        p.stroke(chevron, stage.id() == 6 ? 0xC68E66 : 0x604C63, 2.5);
+                        p.wash(chevron, LIGHT, i == 49 ? 250 : 202);
+                    } else p.wash(chevron, LIGHT, i == 49 ? 230 : 147);
                 }
                 p.pop();
             }
         }
+    }
+
+    /** 大图的石路带立面，所有分叉一次描边，在合流处不会产生接缝。 */
+    private void causeway(Brush p, Shape lanes) {
+        boolean canal = stage.id() == 6;
+        p.push(0,9,1);
+        p.stroke(lanes, c.shade(), 85);
+        p.stroke(lanes, canal ? 0x486880 : 0x372943, 78);
+        p.pop();
+        p.stroke(lanes, c.shade(), 84);
+        p.stroke(lanes, canal ? 0xBAD1C8 : 0xE48150, 79);
+        p.stroke(lanes, canal ? 0x799397 : 0x654055, 76);
+    }
+
+    private void paving(Brush p, Shape lanes) {
+        Brush surface = new Brush(p.g);
+        surface.g.clip(new java.awt.BasicStroke(51, java.awt.BasicStroke.CAP_ROUND,
+                java.awt.BasicStroke.JOIN_ROUND).createStrokedShape(lanes));
+        for (int y=0; y<stage.height(); y+=22) {
+            for (int x=(y/22%2)*18-36; x<stage.width(); x+=36) {
+                int inset = random.nextInt(4);
+                surface.wash(poly(x,y+5,x+4,y,x+30-inset,y,x+34,y+3,x+34,y+17,
+                        x+30,y+20,x+4,y+20,x,y+16), random.nextBoolean() ? INK : LIGHT, 27);
+                surface.wash(poly(x+3,y+17,x+31,y+17,x+29,y+20,x+5,y+20), c.shade(), 47);
+                if (inset==1) surface.wash(oval(x+6,y+6,4,1.3),LIGHT,82);
+            }
+        }
+        surface.dispose();
     }
 
     private void pebbles(Brush p) {

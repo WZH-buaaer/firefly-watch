@@ -10,7 +10,7 @@ import firefly.engine.*;
 public record Order(int tick, Op op, int p, int q) {
     public enum Op {
         BUILD, UPGRADE, SELL, TARGET, NOVA, FREEZE, START, CHOOSE,
-        SPECIALIZE, RALLY, COMMAND, TRAIN
+        SPECIALIZE, RALLY, COMMAND, TRAIN, ACTIVATE
     }
 
     public Order {
@@ -19,12 +19,12 @@ public record Order(int tick, Op op, int p, int q) {
         }
         boolean valid = switch (op) {
             case BUILD -> p >= 0 && inRange(q, TowerType.values().length);
-            case UPGRADE, SELL, COMMAND -> p >= 0 && q == 0;
+            case UPGRADE, SELL, COMMAND, ACTIVATE -> p >= 0 && q == 0;
             case SPECIALIZE -> p >= 0 && inRange(q, Branch.values().length);
             case TRAIN -> p >= 0 && inRange(q, 2);
-            case RALLY -> p >= 0 && inRange(q, 1000 * 690);
+            case RALLY -> p >= 0 && validRally(q);
             case TARGET -> p >= 0 && inRange(q, Target.values().length);
-            case NOVA -> inRange(p, 1000) && inRange(q, 690);
+            case NOVA -> inRange(p, Stage.MAX_WIDTH) && inRange(q, Stage.MAX_HEIGHT);
             case FREEZE, START -> p == 0 && q == 0;
             case CHOOSE -> inRange(p, Relic.values().length) && q == 0;
         };
@@ -37,12 +37,34 @@ public record Order(int tick, Op op, int p, int q) {
         return value >= 0 && value < bound;
     }
 
-    /** 集结需要塔座编号和目标点。把后两个整数打包到一个参数内，坐标仍以地图左上角为原点。 */
+    // 格式常量不可随地图大小变化，否则旧录像会解出错误的集结点。
+    private static final int OLD_WIDTH = 1000;
+    private static final int OLD_HEIGHT = 690;
+    private static final int EXTENDED = OLD_WIDTH * OLD_HEIGHT;
+    private static final int STRIDE = 2048;
+
+    /** 保留原画布内所有坐标的编码。其余点另设偏移，执行时再校验当前关卡的实际范围。 */
     public static int rallyKey(int x, int y) {
-        if (!inRange(x, 1000) || !inRange(y, 690)) {
+        if (!inRange(x, Stage.MAX_WIDTH) || !inRange(y, Stage.MAX_HEIGHT)) {
             throw new IllegalArgumentException("集结坐标超出地图");
         }
-        return y * 1000 + x;
+        if (x < OLD_WIDTH && y < OLD_HEIGHT) return y * OLD_WIDTH + x;
+        return EXTENDED + y * STRIDE + x;
+    }
+
+    private static int rallyX(int key) {
+        return key < EXTENDED ? key % OLD_WIDTH : (key - EXTENDED) % STRIDE;
+    }
+
+    private static int rallyY(int key) {
+        return key < EXTENDED ? key / OLD_WIDTH : (key - EXTENDED) / STRIDE;
+    }
+
+    private static boolean validRally(int key) {
+        if (key < EXTENDED) return key >= 0;
+        int x = rallyX(key);
+        int y = rallyY(key);
+        return x < Stage.MAX_WIDTH && y < Stage.MAX_HEIGHT && (x >= OLD_WIDTH || y >= OLD_HEIGHT);
     }
 
     public boolean execute(Game game) {
@@ -54,8 +76,9 @@ public record Order(int tick, Op op, int p, int q) {
             case UPGRADE -> game.upgrade(p);
             case SPECIALIZE -> game.specialize(p, Branch.values()[q]);
             case TRAIN -> game.train(p, q);
-            case RALLY -> game.rally(p, q % 1000, q / 1000);
+            case RALLY -> game.rally(p, rallyX(q), rallyY(q));
             case COMMAND -> game.command(p);
+            case ACTIVATE -> game.activate(p);
             case SELL -> game.sell(p);
             case TARGET -> game.target(p, Target.values()[q]);
             case NOVA -> game.cast(Skill.NOVA, p, q);

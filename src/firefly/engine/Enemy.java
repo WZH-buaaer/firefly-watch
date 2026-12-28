@@ -29,6 +29,7 @@ public final class Enemy {
 
     private final EnemyType type;
     private final Route route;
+    private final int lane;
     private final double speedPerTick;
     private final double maxHp;
     private final double hpFactor;
@@ -39,6 +40,7 @@ public final class Enemy {
     private boolean shield;
     private int frozenTicks;
     private int winterTicks;
+    private int sluiceTicks;
     private int healCountdown = HEAL_INTERVAL;
     private int silenceTicks;
     private int nextBurn;
@@ -62,6 +64,7 @@ public final class Enemy {
 
     Enemy(Spawn spawn, Route route, Difficulty difficulty) {
         this.type = spawn.type();
+        this.lane = spawn.route();
         this.route = route;
         hpFactor = spawn.hpFactor();
         maxHp = type.hp() * hpFactor;
@@ -75,6 +78,9 @@ public final class Enemy {
     public EnemyType type() {
         return type;
     }
+
+    /** 入口编号在合流后仍保留，召唤物与召唤者归在同一路。 */
+    public int lane() { return lane; }
 
     public double x() {
         return position.x();
@@ -201,7 +207,7 @@ public final class Enemy {
 
     /** 影灵沿原路线从兽王身后生成。同一波的生命倍率（含难度）只应用一次。 */
     Enemy minion(Difficulty difficulty, int index, int total) {
-        Enemy child = new Enemy(new Spawn(0, 0, EnemyType.WISP, hpFactor), route, difficulty);
+        Enemy child = new Enemy(new Spawn(0, lane, EnemyType.WISP, hpFactor), route, difficulty);
         // 在入口附近可用路程不足时等比压缩队形，避免多只影灵全部挤在起点。
         double span = 32 + 37 * (total - 1);
         double offset = (32 + 37 * index) * Math.min(1, distance / span);
@@ -219,7 +225,7 @@ public final class Enemy {
         return hp > 0 && remainingDistance() > 0;
     }
 
-    double remainingDistance() {
+    public double remainingDistance() {
         return route.length() - distance;
     }
 
@@ -336,6 +342,23 @@ public final class Enemy {
         winterTicks = statusDuration(WINTER_TIME);
     }
 
+    /** 沿原路线倒退，弯道和岔路处不会被推到另一条路或入口之前。 */
+    void washBack() {
+        double rollback = type.boss() ? 42 : 105;
+        distance = Math.max(0, distance - rollback);
+        position = route.at(distance);
+        flip = route.at(distance + 1).x() < position.x();
+        blocker = null;
+        rushTicks = 0;
+        sluiceTicks = statusDuration(3 * Game.TICKS_PER_SECOND);
+    }
+
+    /** 与主动法术一样无视护甲和塔伤抗性。首领仅承受六成伤害，弩炮额外贯穿护盾。 */
+    void mechanismHit(int damage, boolean shatter) {
+        if (shatter) shield = false;
+        takeHit(type.boss() ? damage * .6 : damage, true);
+    }
+
     void snare(int rank) {
         snareTicks[rank - 1] = statusDuration(Game.TICKS_PER_SECOND);
     }
@@ -346,6 +369,7 @@ public final class Enemy {
 
     private double slowRatio() {
         double strongest = winterTicks > 0 ? WINTER_POWER : 0;
+        if (sluiceTicks > 0) strongest = .55;
         for (int i = 0; i < auroraTicks.length; i++) {
             if (auroraTicks[i] > 0) strongest = Math.max(strongest, Talent.CHILL_RAY.ratio(i));
         }
@@ -430,6 +454,7 @@ public final class Enemy {
         }
 
         if (silenceTicks > 0) silenceTicks--;
+        if (sluiceTicks > 0) sluiceTicks--;
         if (empoweredTicks > 0) empoweredTicks--;
         if (frozenTicks > 0) {
             frozenTicks--;

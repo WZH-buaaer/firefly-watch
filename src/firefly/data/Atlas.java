@@ -3,9 +3,12 @@ package firefly.data;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 关卡图集。依次引入单路回折、双路合流、十字交汇和环形双向分流与日环对穿。 */
+import static firefly.data.Mechanism.Kind.*;
+
+/** 关卡图集。排在前面的路线从较高的入口出发，塔座与机关按录像索引排列。 */
 public final class Atlas {
-    private static final List<Stage> STAGES = List.of(meadow(), maple(), moon(), marsh(), garden());
+    private static final List<Stage> STAGES = List.of(
+            meadow(), maple(), moon(), marsh(), garden(), canal(), rift());
 
     private Atlas() {
     }
@@ -99,6 +102,60 @@ public final class Atlas {
                 210, 99, 210, 597, 394, 618, 564, 618);
         return new Stage(5, "蚀日花庭", "孢毒与棱光在此交汇，留住冰冻打断蛾皇。",
                 List.of(north, south), slots, 10, 335, 12);
+    }
+
+    /** 上下两路共用西侧水闸的弯道，互换方向后再会合。中路沿水渠抄近道。 */
+    private static Stage canal() {
+        Route north = new Route(points(
+                -15, 185, 295, 185, 295, 480, 555, 480, 555, 775,
+                920, 775, 920, 480, 1335, 480));
+        Route middle = new Route(points(
+                -15, 480, 145, 480, 145, 330, 410, 330, 410, 480,
+                745, 480, 745, 330, 1065, 330, 1065, 480, 1335, 480));
+        Route south = new Route(points(
+                -15, 775, 295, 775, 295, 480, 555, 480, 555, 185,
+                920, 185, 920, 480, 1335, 480));
+        List<Point> slots = points(
+                476, 564, 486, 397, 652, 395, 1010, 560, 1155, 390,
+                825, 568, 831, 682, 647, 680, 653, 265, 829, 260,
+                216, 406, 212, 579, 391, 247, 383, 691, 211, 692,
+                113, 273, 99, 590, 1011, 228, 1163, 250, 1007, 706,
+                1270, 592, 1281, 362);
+        List<Mechanism> devices = List.of(
+                new Mechanism(SLUICE, new Point(365, 560)),
+                new Mechanism(SLUICE, new Point(847, 408)),
+                new Mechanism(BALLISTA, new Point(1170, 570)));
+        return new Stage(6, "潮汐水道", "三路交错，开闸击退地面敌人，用弩炮守住出口。",
+                List.of(north, middle, south), slots, 11, 390, 12, 1400, 966, devices);
+    }
+
+    /** 四路先两两合流，穿过中央铁桥后重新分成四路，最后沿东侧岩壁汇入灯屋。 */
+    private static Stage rift() {
+        Route north = new Route(points(
+                -15, 190, 245, 190, 245, 305, 520, 305, 520, 555, 810, 555,
+                810, 920, 1110, 920, 1110, 805, 1300, 805, 1300, 555, 1535, 555));
+        Route upper = new Route(points(
+                -15, 420, 390, 420, 390, 305, 520, 305, 520, 555, 810, 555,
+                810, 685, 1110, 685, 1110, 805, 1300, 805, 1300, 555, 1535, 555));
+        Route lower = new Route(points(
+                -15, 690, 390, 690, 390, 805, 520, 805, 520, 555, 810, 555,
+                810, 425, 1110, 425, 1110, 305, 1300, 305, 1300, 555, 1535, 555));
+        Route south = new Route(points(
+                -15, 920, 245, 920, 245, 805, 520, 805, 520, 555, 810, 555,
+                810, 210, 1110, 210, 1110, 305, 1300, 305, 1300, 555, 1535, 555));
+        List<Point> slots = points(
+                433, 555, 605, 639, 719, 469, 717, 643, 905, 553,
+                1210, 557, 1390, 638, 1215, 393, 1007, 322, 906, 320,
+                908, 800, 1010, 800, 1004, 565, 1194, 904, 1406, 782,
+                1398, 329, 629, 333, 636, 786, 420, 212, 430, 901,
+                302, 548, 144, 329, 135, 793, 155, 563, 708, 906,
+                704, 225);
+        List<Mechanism> devices = List.of(
+                new Mechanism(VOLCANO, new Point(602, 472)),
+                new Mechanism(VOLCANO, new Point(1190, 726)),
+                new Mechanism(BALLISTA, new Point(1385, 470)));
+        return new Stage(7, "熔火裂谷", "四路争夺中央铁桥，让熔岩喷口覆盖密集敌群。",
+                List.of(north, upper, lower, south), slots, 12, 420, 12, 1600, 1104, devices);
     }
 
     private static List<Point> points(int... xy) {

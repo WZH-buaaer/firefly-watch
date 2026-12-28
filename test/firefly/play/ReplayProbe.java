@@ -15,6 +15,7 @@ import firefly.engine.Skill;
 import firefly.engine.Target;
 import firefly.engine.Tower;
 
+import java.util.BitSet;
 import java.util.EnumSet;
 import java.util.Random;
 
@@ -27,6 +28,10 @@ import static firefly.play.Order.Op.*;
 public final class ReplayProbe {
     private final EnumSet<Phase> phases = EnumSet.noneOf(Phase.class);
     private final EnumSet<Order.Op> actions = EnumSet.noneOf(Order.Op.class);
+    private final BitSet activated = new BitSet();
+    private int activations;
+    private int largeRallies;
+    private int largeNovas;
     private int campaigns;
     private int snapshots;
     private int orders;
@@ -36,15 +41,27 @@ public final class ReplayProbe {
         ReplayProbe probe = new ReplayProbe();
         for (int map = 1; map <= Atlas.size(); map++) {
             for (Difficulty difficulty : Difficulty.values()) {
+                probe.activated.clear();
+                int rallies = probe.largeRallies;
+                int novas = probe.largeNovas;
                 for (int seed = 0; seed < 20; seed++) {
                     probe.play(map, difficulty, seed);
+                }
+                String scene = Atlas.stage(map).name() + " " + difficulty;
+                check(probe.activated.cardinality() == Atlas.stage(map).mechanisms().size(),
+                        scene + " 未逐一启用地图机关");
+                if (Atlas.stage(map).width() > 1000 || Atlas.stage(map).height() > 690) {
+                    check(probe.largeRallies > rallies && probe.largeNovas > novas,
+                            scene + " 未覆盖扩展区域的集结或流星雨");
                 }
             }
         }
         check(probe.phases.equals(EnumSet.allOf(Phase.class)), "未覆盖全部游戏状态");
         check(probe.actions.equals(EnumSet.allOf(Order.Op.class)), "未覆盖全部操作");
-        System.out.printf("ReplayProbe passed: %d games, %d snapshots, %d orders, %d ticks%n",
-                probe.campaigns, probe.snapshots, probe.orders, probe.ticks);
+        System.out.printf("ReplayProbe passed: %d games, %d snapshots, %d orders, %d ticks, "
+                        + "%d activations, %d extended rallies, %d extended novas%n",
+                probe.campaigns, probe.snapshots, probe.orders, probe.ticks,
+                probe.activations, probe.largeRallies, probe.largeNovas);
     }
 
     private void play(int map, Difficulty difficulty, int seed) {
@@ -112,8 +129,24 @@ public final class ReplayProbe {
         }
     }
 
-    private static void actDuringWave(Random player, Session session) {
+    private void actDuringWave(Random player, Session session) {
         Game game = session.game();
+        int width = game.stage().width(), height = game.stage().height();
+        int count = game.stage().mechanisms().size();
+        if (count > 0 && game.phase() == Phase.ACTIVE && player.nextInt(25) == 0) {
+            int index = player.nextInt(count);
+            boolean ready = game.canActivate(index);
+            boolean accepted = session.submit(ACTIVATE, index, 0);
+            check(ready == accepted, "机关可用提示与发动结果不一致");
+            if (accepted) {
+                activations++;
+                // 每张地图、每个难度、每个机关至少比较一次发动当帧，避免错过三秒的持续效果。
+                if (!activated.get(index)) {
+                    activated.set(index);
+                    compare(session);
+                }
+            }
+        }
         if (player.nextInt(35) == 0) {
             manageTower(player, session);
         }
@@ -123,15 +156,19 @@ public final class ReplayProbe {
                 session.submit(COMMAND,tower.slot(),0);
                 // 在随机可达的路段附近尝试修改集结点。
                 Point center = game.stage().slots().get(tower.slot());
-                int x = Math.min(999,Math.max(0,(int)center.x()+player.nextInt(301)-150));
-                int y = Math.min(689,Math.max(0,(int)center.y()+player.nextInt(301)-150));
-                session.submit(RALLY,tower.slot(),Order.rallyKey(x,y));
+                int x = Math.min(width - 1,Math.max(0,(int)center.x()+player.nextInt(301)-150));
+                int y = Math.min(height - 1,Math.max(0,(int)center.y()+player.nextInt(301)-150));
+                if (session.submit(RALLY,tower.slot(),Order.rallyKey(x,y)) && (x >= 1000 || y >= 690)) {
+                    largeRallies++;
+                }
             }
         }
         if (!game.enemies().isEmpty() && player.nextInt(12) == 0) {
             Enemy enemy = game.enemies().get(player.nextInt(game.enemies().size()));
             // 入口在地图左边缘之外，落点需限制在可点击区域内。
-            session.submit(NOVA, Math.max(0, (int) enemy.x()), (int) enemy.y());
+            int x = Math.min(width - 1, Math.max(0, (int) enemy.x()));
+            int y = Math.min(height - 1, Math.max(0, (int) enemy.y()));
+            if (session.submit(NOVA, x, y) && (x >= 1000 || y >= 690)) largeNovas++;
         }
         if (game.enemies().size() >= 3 && player.nextInt(9) == 0) {
             session.submit(FREEZE, 0, 0);
@@ -147,9 +184,22 @@ public final class ReplayProbe {
         check(live.offers().equals(restored.offers()), "遗物选项不一致");
         check(live.relics().equals(restored.relics()), "持有遗物不一致");
         check(live.remaining() == restored.remaining(), "波次剩余敌人数不一致");
+        int remaining=0;
+        for(int lane=0;lane<live.stage().routes().size();lane++) {
+            remaining+=live.remainingOn(lane);
+            check(live.remainingOn(lane)==restored.remainingOn(lane),"分路数量与回放不一致");
+        }
+        check(remaining==live.remaining(),"分路合计与波次剩余不一致");
+        check(live.encountered().equals(restored.encountered()), "已遭遇敌人不一致");
         check(live.maxLives() == restored.maxLives(), "生命上限不一致");
         for (Skill skill : Skill.values()) {
             check(live.cooldown(skill) == restored.cooldown(skill), skill + " 冷却时间不一致");
+        }
+        for (int i = 0; i < live.stage().mechanisms().size(); i++) {
+            check(live.canActivate(i) == restored.canActivate(i)
+                    && live.mechanismCooldown(i) == restored.mechanismCooldown(i)
+                    && live.mechanismActive(i) == restored.mechanismActive(i),
+                    "机关就绪、冷却或持续帧数不一致，索引 " + i);
         }
         compareTowers(live, restored);
         compareGuards(live, restored);
@@ -193,7 +243,7 @@ public final class ReplayProbe {
             Enemy b = restored.enemies().get(i);
             // 相同的输入应产生完全相同的浮点结果，这里有意不使用误差容限。
             check(a.x() == b.x() && a.y() == b.y() && a.type() == b.type()
-                    && a.flip() == b.flip(), "敌人位置或类型不一致，索引 " + i);
+                    && a.lane() == b.lane() && a.flip() == b.flip(), "敌人位置或类型不一致，索引 " + i);
             check(a.hp() == b.hp() && a.maxHp() == b.maxHp() && a.shielded() == b.shielded()
                     && a.slowed() == b.slowed() && a.frozen() == b.frozen(), "敌人状态不一致，索引 " + i);
             check(a.poisonStacks()==b.poisonStacks() && a.chargeTicks()==b.chargeTicks()

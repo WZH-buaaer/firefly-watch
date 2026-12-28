@@ -19,6 +19,8 @@ import firefly.ui.ForestPanel.Screen;
 final class Battlefield {
     private final ForestPanel app;
     private final Controls ui;
+    private final BattleCamera camera;
+    private int worldX, worldY;
     private Game game;
     private String hint;
     private int hover;
@@ -29,19 +31,23 @@ final class Battlefield {
     Battlefield(ForestPanel app) {
         this.app=app;
         this.ui=app.controls;
+        this.camera=app.camera;
     }
 
     void draw(Graphics2D g) {
         game=app.game;
         live=app.playback==null && !app.ended() && game.phase()!=Phase.CHOICE;
-        hover=app.slotAt(ui.x-MAP_X,ui.y-MAP_Y);
+        worldX=camera.worldX(ui);
+        worldY=camera.worldY(ui);
+        hover=app.slotAt(worldX,worldY);
         hint=defaultHint();
         g.setPaint(grad(0,H,c(0x101F35),c(0x081726)));
         g.fillRect(0,0,W,H);
         header(g);
         terrain(g);
         sidebar(g);
-        left(g,hint,26,801,16,MUTE);
+        if (camera.large()) app.expedition.bar(g,hint);
+        else left(g,hint,26,801,16,MUTE);
         right(g,clock(game.tick()),1334,801,16,MUTE);
         if(game.phase()==Phase.CHOICE) choose(g);
         if(app.ended()) finish(g);
@@ -57,6 +63,11 @@ final class Battlefield {
         if(app.selected>=0) return game.tower(app.selected)==null
                 ? "已选中空位    移到右侧植物上可预览射程，点击或按数字键建造。"
                 : "已选中防御塔    按 U 升级，点击目标模式更改攻击顺序。右键取消选择。";
+        if (camera.large()) {
+            if (camera.zoomed()) return "右键拖动或点击小地图定位，按 0 看全图。机关亮起时点按或用 J / K / L 启动。";
+            return game.phase()==Phase.READY?"滚轮放大地图，右键拖动。移到机关上查看范围，按 Tab 侦察各路敌情。":
+                    "机关亮起时点击或按 J / K / L 启动    滚轮缩放    Q 流星雨    E 冻结    P 暂停";
+        }
         if(game.stage().id()==5 && game.phase()==Phase.READY)
             return game.wave()==5 || game.wave()==9
                     ?"蛾皇会在 70% 和 35% 生命时蓄力。看到倒计时再按 E，或让蚀月法师沉默它。"
@@ -101,13 +112,16 @@ final class Battlefield {
         Graphics2D m=(Graphics2D)g.create();
         m.translate(MAP_X,MAP_Y);
         m.clip(new RoundRectangle2D.Double(0,0,1000,690,32,32));
+        Graphics2D overlay=(Graphics2D)m.create();
+        camera.apply(m);
         m.drawImage(app.mapImage(game.stage().id()),0,0,null);
-        Landscape.fireflies(m,app.time,32,1000,690);
+        Landscape.fireflies(m,app.time,32,game.stage().width(),game.stage().height());
+        if (camera.large()) app.expedition.terrain(m);
         if(live) {
             ui.add(MAP_X,MAP_Y,1000,690,app::clickField);
             preview(m);
         }
-        for(Enemy e:game.enemies()) TacticalOverlay.aura(m,e,ui.x-MAP_X,ui.y-MAP_Y);
+        for(Enemy e:game.enemies()) TacticalOverlay.aura(m,e,worldX,worldY);
         for(int i=0;i<game.stage().slots().size();i++) {
             Point p=game.stage().slots().get(i);
             int x=(int)p.x(),y=(int)p.y();
@@ -138,14 +152,16 @@ final class Battlefield {
             disk(m,s.x(),s.y(),r,color);
             disk(m,s.x()-1,s.y()-1,r*.51,LIGHT);
         }
-        app.effects.draw(m);
-        TacticalOverlay.regent(m,game,app.playback!=null,app.time);
+        app.effects.draw(m,game.stage().width());
         if(app.aiming && ui.over(MAP_X,MAP_Y,1000,690)) {
-            int x=ui.x-MAP_X, y=ui.y-MAP_Y;
+            int x=worldX, y=worldY;
             circle(m,x,y,Skill.NOVA.radius(),GOLD);
             star(m,x,y,23,4,GOLD);
         }
         m.dispose();
+        if (camera.large() && ui.over(MAP_X+250,MAP_Y,500,98)) overlay.translate(0,595);
+        TacticalOverlay.regent(overlay,game,app.playback!=null,app.time);
+        overlay.dispose();
         box(g,MAP_X,MAP_Y,1000,690,16,null,EDGE);
     }
 
@@ -163,7 +179,7 @@ final class Battlefield {
         }
         if(type!=null) circle(g,point.x(),point.y(),game.range(type,level),ACCENT[type.ordinal()]);
         if(type==TowerType.CAMP) {
-            if(tower!=null) TacticalOverlay.station(g,game,tower,app.rallying,ui.x-MAP_X,ui.y-MAP_Y);
+            if(tower!=null) TacticalOverlay.station(g,game,tower,app.rallying,worldX,worldY);
             else {
                 Point post=game.defaultRally(i);
                 if(post!=null) TacticalOverlay.flag(g,post,MINT);
@@ -184,7 +200,7 @@ final class Battlefield {
         boolean boss=e.type().boss();
         int size=boss?86:e.type()==EnemyType.RAM?61:51;
         body(g,e,x,y,size,app.time);
-        if(!app.rallying && Math.hypot(ui.x-MAP_X-e.x(),ui.y-MAP_Y-e.y())<size/2.0) {
+        if(!app.rallying && Math.hypot(worldX-e.x(),worldY-e.y())<size/2.0) {
             hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
                     "    "+e.type().description()+"    "+TacticalOverlay.effects(e)+"    点击查看详情";
         }
@@ -222,11 +238,20 @@ final class Battlefield {
         if(game.phase()==Phase.READY) {
             previewWave(g);
             ui.button(g,1053,701,270,58,game.wave()==0?"开始第 1 波":"下一波  "+(game.wave()+1)+" / "+game.stage().waves(),true,app::launch);
-            app.lessons.ready(g,forecast);
+            if (camera.zoomed()) app.expedition.overview(g,true);
+            else app.lessons.ready(g,forecast);
         } else {
             label(g,"主动技能",1055,529,18,LIGHT);
             for(Skill s:Skill.values()) skill(g,s);
             if(app.lessons.card(g)) return;
+            if(camera.zoomed()) {
+                app.expedition.overview(g,false);
+                return;
+            }
+            if(camera.large() && game.phase()==Phase.ACTIVE) {
+                app.expedition.lanes(g);
+                return;
+            }
             int left=game.remaining(), n=game.waveSize();
             label(g,app.playback==null?"本波剩余":"回放中",1056,674,18,LIGHT);
             right(g,left+" / "+n,1319,674,19,MINT);
@@ -396,10 +421,10 @@ final class Battlefield {
         box(g,1053,641,270,49,12,DEEP,hot?GOLD:EDGE);
         label(g,"侦察 "+count,1063,666,16,GOLD);
         ui.add(1053,641,270,49,app::scout);
-        int space=forecast.size()>=7?23:26;
+        int space=Math.min(26,176/forecast.size());
         int x=1302-(forecast.size()-1)*space;
         for(EnemyType t:forecast.keySet()) {
-            Art.enemy(g,t,x,666,forecast.size()>5?31:36,app.time,true);
+            Art.enemy(g,t,x,666,Math.min(space+7,36),app.time,true);
             if(!app.book.known(t)) disk(g,x+6,653,4,GOLD);
             x+=space;
         }
@@ -443,7 +468,7 @@ final class Battlefield {
         if(!unlocks.isEmpty()) mid(g,unlocks,680,512,17,GOLD);
         ui.button(g,399,554,174,53,"主菜单",false,app::returnHome);
         ui.button(g,593,554,174,53,"观看回放",false,app::replay);
-        ui.button(g,787,554,174,53,win || replay ? "选择林地":"再试一次",true,
+        ui.button(g,787,554,174,53,win || replay ? "选择战场":"再试一次",true,
                 win || replay ? () -> app.go(Screen.MAPS) : () -> app.start(game.stage().id()));
     }
 }

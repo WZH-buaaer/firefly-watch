@@ -121,7 +121,7 @@ final class EclipseTrial {
             disk(m,s.x(),s.y(),8,DEEP);
             disk(m,s.x(),s.y(),5,ACCENT[s.type().ordinal()]);
         }
-        effects.draw(m);
+        effects.draw(m,game.stage().width());
         TacticalOverlay.regent(m,game,false,app.time);
         m.dispose();
     }

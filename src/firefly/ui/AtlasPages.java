@@ -43,52 +43,80 @@ final class AtlasPages {
                 app.cue(Chimes.Cue.CLICK);
             });
         }
-        for (int i=0; i<Atlas.size(); i++) {
-            card(g,Atlas.stage(i+1),38+i*259);
+        String tip=app.difficulty==Difficulty.NORMAL
+                ? "初次守夜可从荧草小径开始。大地图支持滚轮缩放，按 J、K、L 启动机关。"
+                : "困难模式下，怪物生命提高 25%，移速提高 12%，得分提高 50%。";
+        for (int id=1; id<=Atlas.size(); id++) {
+            Stage stage=Atlas.stage(id);
+            boolean hot=stage.mechanisms().isEmpty() ? card(g,stage,38+(id-1)*259)
+                    : expedition(g,stage,38+(id-6)*651);
+            if(hot) tip=stage.description()+"    "+stage.slots().size()+" 个塔位    "+stage.lives()+" 点生命";
         }
-        String tip = app.difficulty==Difficulty.NORMAL ?
-                "初次守夜可从荧草小径开始，按 Tab 查看布阵建议。" :
-                "困难模式下，怪物生命提高 25%，移速提高 12%，得分提高 50%。";
-        mid(g,tip,680,771,18,LIGHT);
+        mid(g,tip,680,775,17,LIGHT);
     }
 
-    private void card(Graphics2D g,Stage stage,int x) {
-        boolean hot = ui.over(x,201,248,520);
-        boolean garden=stage.id()==5;
-        Logbook.Best best = app.book.best(stage.id(),app.difficulty);
-        int top = hot ? 201 : 207;
-        Color edge=hot?GOLD:garden?c(0xA28452):EDGE;
-        box(g,x,top+6,248,514,22,alpha(SKY,185),null);
-        box(g,x,top,248,514,22,grad(top,514,hot ? c(0x25516A):PANEL,DEEP),edge);
+    private void thumbnail(Graphics2D g,Stage stage,int x,int y,int w,int h) {
         Graphics2D a=(Graphics2D)g.create();
-        a.clip(new RoundRectangle2D.Double(x+9,top+9,230,159,25,25));
-        a.drawImage(app.mapImage(stage.id()),x+9,top+9,230,159,null);
+        a.clip(new RoundRectangle2D.Double(x,y,w,h,23,23));
+        a.drawImage(app.mapImage(stage.id()),x,y,w,h,null);
+        for (var spec:stage.mechanisms()) {
+            int u=x+(int)(spec.center().x()*w/stage.width());
+            int v=y+(int)(spec.center().y()*h/stage.height());
+            Art.mechanism(a,spec.kind(),u,v,23,app.time,false);
+        }
         a.dispose();
-        box(g,x+16,top+15,40,29,9,alpha(SKY,223),EDGE);
-        mid(g,"0"+stage.id(),x+36,top+30,16,LIGHT);
-        if (garden) {
-            box(g,x+158,top+15,73,29,9,GOLD,null);
-            mid(g,"新首领",x+194,top+30,15,INK);
-        }
-        label(g,stage.name(),x+16,top+201,24,garden?GOLD:LIGHT);
-        stars(g,x+186,top+201,13,best.stars());
-        String[] description=stage.description().split("，",2);
-        left(g,description[0]+(description.length>1?"，":""),x+16,top+244,16,MUTE);
-        if (description.length>1) left(g,description[1],x+16,top+270,16,MUTE);
-        line(g,x+16,top+296,x+232,top+296,1,EDGE);
-        label(g,stage.waves()+" 波",x+17,top+323,17,MINT);
-        coin(g,x+169,top+323,10);
-        label(g,""+stage.coins(),x+187,top+323,17,GOLD);
-        left(g,"最高分",x+16,top+358,16,MUTE);
-        right(g,""+best.score(),x+228,top+358,17,LIGHT);
-        List<TowerType> available=Loadout.towers(stage.id());
-        int span=Math.min(41,222/available.size());
-        for(int j=0;j<available.size();j++) {
-            Art.tower(g,available.get(j),1,x+124-span*(available.size()-1)/2+span*j,top+404,span+5,app.time,false);
-        }
+        box(g,x+7,y+7,39,26,8,alpha(SKY,225),EDGE);
+        mid(g,"0"+stage.id(),x+26,y+20,15,LIGHT);
+    }
+
+    private boolean expedition(Graphics2D g,Stage stage,int x) {
+        boolean hot=ui.over(x,188,633,242);
+        int y=hot?188:192;
+        Logbook.Best best=app.book.best(stage.id(),app.difficulty);
+        var kind=stage.mechanisms().get(0).kind();
+        Color hue=Expedition.tint(kind);
+        box(g,x,y+5,633,238,21,alpha(SKY,185),null);
+        box(g,x,y,633,238,21,grad(y,238,hot?c(0x2B4C65):PANEL,DEEP),hot?GOLD:alpha(hue,160));
+        thumbnail(g,stage,x+11,y+11,313,216);
+        int left=x+345;
+        label(g,stage.name(),left,y+33,27,hue);
+        stars(g,x+563,y+34,15,best.stars());
+        label(g,stage.routes().size()+" 路进攻",left,y+75,17,LIGHT);
+        mid(g,stage.waves()+" 波",x+474,y+75,17,MINT);
+        coin(g,x+555,y+75,10);
+        right(g,""+stage.coins(),x+609,y+75,17,GOLD);
+        Art.mechanism(g,kind,left+12,y+115,33,app.time,false);
+        label(g,kind.title()+" × 2",left+37,y+115,16,hue);
+        Art.mechanism(g,Mechanism.Kind.BALLISTA,left+175,y+115,33,app.time,false);
+        label(g,"弩炮",left+200,y+115,16,GOLD);
+        left(g,"全塔可用",left,y+153,15,MUTE);
+        right(g,"最高分   "+best.score(),x+609,y+153,15,MUTE);
         Runnable enter=() -> app.requestMap(stage.id());
-        ui.button(g,x+15,top+446,218,47,garden?"挑战花庭":"进入林地",hot,enter);
-        ui.add(x,201,248,520,enter);
+        ui.button(g,left,y+178,264,42,stage.id()==6?"挑战水道":"挑战裂谷",hot,enter);
+        ui.add(x,188,633,242,enter);
+        return hot;
+    }
+
+    private boolean card(Graphics2D g,Stage stage,int x) {
+        boolean hot=ui.over(x,449,248,291);
+        Logbook.Best best=app.book.best(stage.id(),app.difficulty);
+        int y=hot?449:453;
+        box(g,x,y+5,248,287,20,alpha(SKY,185),null);
+        box(g,x,y,248,287,20,grad(y,287,hot?c(0x25516A):PANEL,DEEP),hot?GOLD:EDGE);
+        thumbnail(g,stage,x+9,y+9,230,159);
+        label(g,stage.name(),x+15,y+191,21,hot?GOLD:LIGHT);
+        stars(g,x+187,y+191,13,best.stars());
+        label(g,stage.waves()+" 波",x+16,y+224,15,MINT);
+        coin(g,x+86,y+224,8);
+        label(g,""+stage.coins(),x+100,y+224,15,GOLD);
+        right(g,"最高 "+best.score(),x+232,y+224,14,MUTE);
+        List<TowerType> allowed=Loadout.towers(stage.id());
+        int span=Math.min(41,222/allowed.size());
+        for(int j=0;j<allowed.size();j++) {
+            Art.tower(g,allowed.get(j),1,x+124-span*(allowed.size()-1)/2+span*j,y+261,span+5,app.time,false);
+        }
+        ui.add(x,449,248,291,() -> app.requestMap(stage.id()));
+        return hot;
     }
 
     boolean inTrial() { return tab==Tab.TRIAL; }

@@ -53,6 +53,20 @@ public final class UpdateTest {
             "fZJWzolPs361mJ78F6UXywlIMVF/IQUXRd3rB7qt8yXZnTcAfhNUm1zcigO/48JsOOzq8dwgAO2EiQc79pyO" +
             "0wVthHEM2opWOjA9dx10zY+XWc7546+X/wGmM6/XOAgAAA==";
 
+    // 用 2.2.0 发行版和测试布阵生成，含第五关困难录像及第六波的实战断点。
+    private static final String V4_SAVE_GZIP =
+            "H4sIAAAAAAACCu2Wv2sUQRTH3+zPeOaUmPgjx+H5Ayys1E5Ezrm7udvF/XHu7iUm4A8IdiKIWAjpLESsUkbQ" +
+            "yn/ANqCFnSltLQMpLBRBUVTQt/v2xrlZU9tkYO7tfe7N+743+3Zv+sHSWQCwgOFnjeZUA60Ndt9P0gxsj0e9" +
+            "FKxM8BCcTuIPPIRRYXI3AAOcKE5CHoDl8aQHcMpDagKcv022s0p2ZYPsNYPsk4dk13+R3f5B9tGQ7Ob33LJC" +
+            "pgydD/cD2Zn34PBu5i8I/OLgnC6SAbgOwO+hPVa42Z2RH5RLyyHRlETuaDhIeE/sBJXFacaTTAGr4PQTIZZV" +
+            "tzWwoniB49UDAPYZy3gKtXQouj4P/OWxCiu4HtD8Vg1ozcqAd7FI3HZnC5yuF8epoED5QCZLs+ju5EiL716Q" +
+            "se5grL1I7lcV97wcexnP8etvbI1ZrQQgZeTKRlnEEeq6tVdVlelNVYWdBqjPKXW55IVM1uXQRDSZjEXNm7tq" +
+            "uvvsqu7+S3IPfqLuDeym9l8N6uocKYXZZde1NWGbxPP1E8I79u3Jj2AuxlH5wGHTWs/Iu+j3i7tNu9u0/61p" +
+            "AQ7UpcgVDHgUydtqKnOflIINyRRlR0Jd4WBPKrRxMb6lD81UFQ5vyE1ewdkCOHJLKyKXqBdcboJLd1dFrIrK" +
+            "hBEpCbsS6gnPL1XTa5yRRXzF+OjdfKxsSTmQKQrsX9CQcLI4l36rcCa5nmbzTTXN5juZ5k2c6wAtb6J5XyDZ" +
+            "0iQMkmlVn8Ljr8eLGT6BDP/nT6zpogzmzxXvNTsN/FCA2eF4YEg9EeABIYwzD5zU4yGPwOrEKZ4seskoBNMT" +
+            "V8Fa9NMhmAmeNPCyexmcRAxEVCTwRWw3/gAubxuArggAAA==";
+
     private UpdateTest() {}
 
     private static void check(boolean ok, String message) {
@@ -150,6 +164,41 @@ public final class UpdateTest {
         check(last.equals(book.last()) && last.map() == 4 && last.difficulty() == Difficulty.HARD
                 && last.uses(TRAIN) == 7 && last.phase() == Phase.WON && last.score() == 59130
                 && last.agreesWith(new Playback(last).fastForward()), "2.1 专长录像无法复演");
+    }
+
+    private static void migrationV4(Path dir) throws IOException {
+        Path main = dir.resolve("watch-v4.dat"), spare = dir.resolve("watch-v4.bak");
+        byte[] old;
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(
+                Base64.getDecoder().decode(V4_SAVE_GZIP)))) {
+            old = in.readAllBytes();
+        }
+        Files.write(main, new byte[]{42});
+        Files.write(spare, old);
+        Archive disk = new Archive(dir);
+        Logbook book = disk.load();
+        check(disk.warning().contains("2.2") && book.rounds() == 10 && book.victories() == 10,
+                "应优先继承 2.2 备份");
+        Files.write(main, old);
+        check(new Archive(dir).load().current().equals(book.current()), "未能读取 2.2 主档");
+        check(book.current().map() == 5 && book.current().phase() == Phase.ACTIVE
+                && book.current().equals(new Session(book.current()).snapshot()), "第五关战斗断点丢失");
+        check(book.last().map() == 5 && book.last().difficulty() == Difficulty.HARD
+                && book.last().agreesWith(new Playback(book.last()).fastForward()), "第五关旧录像复演失败");
+        check(book.unlockMask() == 15 && book.known(EnemyType.REGENT) && book.musicVolume() == 50
+                && book.soundVolume() == 25 && !book.tips() && book.tutorialDone(), "2.2 收藏或设置丢失");
+        for (int map = 1; map <= Atlas.size(); map++) {
+            for (Difficulty mode : Difficulty.values()) {
+                check(book.best(map, mode).stars() == (map <= 5 ? 3 : 0), "地图战绩错位");
+            }
+        }
+        book.checkpoint(new Session(Atlas.stage(7), Difficulty.NORMAL, 23, book.unlockMask()).snapshot());
+        disk.save(book);
+        disk.save(book);
+        Logbook restored = new Archive(dir).load();
+        check(restored.current().map() == 7 && restored.last().equals(book.last()), "未保留新旧关卡混合记录");
+        check(Arrays.equals(Files.readAllBytes(main), old) && Arrays.equals(Files.readAllBytes(spare), old),
+                "不得回写 2.2 主档与备份");
     }
 
     private static void fifthStage(Path dir) throws IOException {
@@ -269,13 +318,16 @@ public final class UpdateTest {
             Files.deleteIfExists(dir.resolve(Archive.BACKUP));
             migrationV3(dir);
             fifthStage(dir);
+            Files.deleteIfExists(dir.resolve(Archive.FILE));
+            Files.deleteIfExists(dir.resolve(Archive.BACKUP));
+            migrationV4(dir);
         } finally {
             for (String file : List.of("watch-v2.dat", "watch-v2.bak", "watch-v3.dat", "watch-v3.bak",
-                    Archive.FILE, Archive.BACKUP)) {
+                    "watch-v4.dat", "watch-v4.bak", Archive.FILE, Archive.BACKUP)) {
                 Files.deleteIfExists(dir.resolve(file));
             }
             Files.delete(dir);
         }
-        System.out.println("UpdateTest passed: V2/V3 migration, settings, discoveries, undo, talent replay, map 5");
+        System.out.println("UpdateTest passed: V2/V3/V4 migration, settings, discoveries, undo, talent replay, map 5");
     }
 }

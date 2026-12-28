@@ -29,6 +29,8 @@ public final class Waves {
             case 3 -> moon(timeline, wave);
             case 4 -> marsh(timeline, wave);
             case 5 -> garden(timeline, wave);
+            case 6 -> canal(timeline, wave);
+            case 7 -> rift(timeline, wave);
             default -> throw new IllegalArgumentException("关卡不存在");
         }
         return timeline.finish();
@@ -46,6 +48,8 @@ public final class Waves {
             case 3 -> 0.95 + 0.05 * n + 0.032 * n * n;
             case 4 -> 1.05 + 0.065 * n + 0.031 * n * n;
             case 5 -> 1.12 + 0.09 * n + 0.043 * n * n;
+            case 6 -> 1.06 + 0.085 * n + 0.039 * n * n;
+            case 7 -> 1.08 + 0.090 * n + 0.036 * n * n;
             default -> throw new IllegalArgumentException("缺少关卡血量表");
         };
     }
@@ -299,6 +303,158 @@ public final class Waves {
         }
     }
 
+    /**
+     * 水道三路按自上而下的顺序编号。首波延迟中路，让三队在西闸附近会合。
+     * 飞行队绕过水闸，第五波起交替考验入弯处的拦截和弩炮的补漏时机。
+     */
+    private static void canal(Timeline t, int wave) {
+        switch (wave) {
+            case 1 -> {
+                t.add(0, 0, 46, 5, SLIME);
+                t.add(1, 56, 43, 3, SLIME, SHELL);
+                t.add(2, 17, 46, 5, SLIME);
+            }
+            case 2 -> {
+                t.add(0, 0, 44, 3, SLIME, RAM);
+                t.add(1, 94, 34, 3, SLIME, BAT);
+                t.add(2, 37, 40, 3, SHELL, SLIME);
+            }
+            case 3 -> {
+                t.add(0, 0, 39, 3, MOTH, BAT);
+                t.add(1, 32, 34, 3, DRUM, SHELL, SLIME);
+                t.add(2, 48, 35, 3, BAT, MOTH);
+            }
+            case 4 -> {
+                t.add(0, 0, 38, 3, SHELL, SHAMAN, SLIME);
+                t.add(1, 110, 33, 3, WICK, SLIME);
+                t.add(2, 16, 36, 3, RAM, HEX, BAT);
+            }
+            case 5 -> {
+                t.add(0, 0, 32, 3, MOTH, DRUM, BAT);
+                t.add(1, 58, 1, 1, BOSS);
+                t.add(2, 22, 36, 3, SHELL, SHAMAN, RAM);
+                t.add(1, 215, 33, 3, WICK, SHELL);
+            }
+            case 6 -> {
+                t.add(0, 0, 31, 4, BAT, MOTH, BAT);
+                t.add(1, 131, 32, 3, RAM, HEX);
+                t.add(2, 86, 31, 4, MOTH, DRUM, BAT);
+            }
+            case 7 -> {
+                t.add(0, 0, 34, 3, SHELL, SHAMAN, RAM);
+                t.add(2, 14, 33, 3, RAM, WICK, SHELL);
+                t.add(1, 160, 26, 4, DRUM, HEX, BAT);
+            }
+            case 8 -> {
+                t.add(0, 0, 1, 1, REGENT);
+                t.add(2, 64, 29, 4, SHELL, WICK, RAM);
+                t.add(1, 126, 29, 4, BAT, MOTH);
+                t.add(0, 228, 28, 3, DRUM, BAT, HEX);
+            }
+            case 9 -> {
+                t.add(0, 0, 31, 4, RAM, DRUM, BAT);
+                t.add(1, 105, 28, 4, SHAMAN, WICK, SHELL);
+                t.add(2, 36, 28, 4, MOTH, BAT, HEX);
+            }
+            case 10 -> {
+                t.add(2, 0, 1, 1, BOSS);
+                t.add(0, 14, 25, 4, HEX, WICK, SHAMAN);
+                t.add(1, 109, 25, 4, BAT, MOTH, BAT);
+                t.add(2, 210, 27, 4, RAM, SHELL, DRUM);
+            }
+            case 11 -> {
+                t.add(0, 0, 25, 4, RAM, WICK, SHELL);
+                t.add(1, 118, 1, 1, REGENT);
+                t.add(2, 38, 28, 4, MOTH, SHAMAN, HEX);
+                t.add(1, 230, 24, 4, BAT, DRUM, MOTH);
+                t.add(0, 414, 23, 3, RAM, BAT);
+            }
+            default -> throw new IllegalArgumentException("潮汐水道波次错误");
+        }
+    }
+
+    /** 铁桥处密集交汇，首领由不同支路切入。尾波两位首领先后入场。 */
+    private static void rift(Timeline t, int wave) {
+        switch (wave) {
+            case 1 -> {
+                t.add(0, 0, 48, 5, SLIME);
+                t.add(1, 63, 46, 2, SLIME, SHELL);
+                t.add(2, 82, 46, 2, SHELL, SLIME);
+                t.add(3, 20, 48, 5, SLIME);
+            }
+            case 2 -> {
+                t.add(0, 0, 41, 3, RAM, SLIME);
+                t.add(1, 46, 40, 2, BAT, MOTH);
+                t.add(2, 76, 39, 2, MOTH, BAT);
+                t.add(3, 21, 40, 3, SHELL, SLIME);
+            }
+            case 3 -> {
+                t.add(3, 0, 35, 3, HEX, SHELL);
+                t.add(2, 46, 40, 3, SLIME, SHAMAN);
+                t.add(1, 83, 36, 3, DRUM, BAT);
+                t.add(0, 115, 33, 3, WICK, RAM);
+            }
+            case 4 -> {
+                t.add(1, 0, 30, 3, SHELL, SHAMAN);
+                t.add(0, 110, 1, 1, BOSS);
+                t.add(2, 90, 30, 3, RAM, HEX);
+                t.add(3, 160, 25, 4, BAT, MOTH, BAT);
+            }
+            case 5 -> {
+                t.add(1, 0, 26, 4, DRUM, BAT);
+                t.add(2, 40, 26, 4, WICK, MOTH);
+                t.add(0, 155, 34, 3, SHELL, RAM);
+                t.add(3, 200, 32, 3, RAM, SHAMAN);
+            }
+            case 6 -> {
+                t.add(3, 0, 1, 1, REGENT);
+                t.add(0, 34, 31, 3, SHELL, DRUM, HEX);
+                t.add(1, 76, 29, 3, SHAMAN, WICK, MOTH);
+                t.add(2, 167, 27, 3, BAT, BAT, RAM);
+            }
+            case 7 -> {
+                t.add(0, 0, 29, 3, RAM, WICK, SHELL);
+                t.add(3, 34, 29, 3, SHELL, WICK, RAM);
+                t.add(1, 125, 28, 4, SHAMAN, HEX);
+                t.add(2, 162, 28, 4, DRUM, MOTH);
+            }
+            case 8 -> {
+                t.add(2, 0, 1, 1, BOSS);
+                t.add(1, 52, 27, 4, SHAMAN, RAM, WICK);
+                t.add(0, 97, 26, 4, MOTH, BAT, DRUM);
+                t.add(3, 143, 26, 4, HEX, SHELL, RAM);
+            }
+            case 9 -> {
+                t.add(0, 0, 25, 4, DRUM, BAT, BAT);
+                t.add(3, 35, 25, 4, BAT, WICK, MOTH);
+                t.add(1, 180, 35, 4, SHAMAN, SHELL);
+                t.add(2, 201, 33, 4, HEX, RAM);
+            }
+            case 10 -> {
+                t.add(1, 0, 1, 1, BOSS);
+                t.add(0, 48, 29, 4, RAM, WICK, SHELL);
+                t.add(2, 126, 25, 4, MOTH, SHAMAN, HEX);
+                t.add(3, 191, 28, 4, BAT, DRUM, BAT);
+                t.add(1, 418, 22, 4, RAM);
+            }
+            case 11 -> {
+                t.add(3, 0, 27, 4, RAM, DRUM, MOTH);
+                t.add(2, 53, 28, 4, WICK, SHELL, SHAMAN);
+                t.add(1, 114, 27, 4, MOTH, HEX, BAT);
+                t.add(0, 166, 26, 4, WICK, BAT, RAM);
+            }
+            case 12 -> {
+                t.add(3, 0, 1, 1, BOSS);
+                t.add(2, 28, 30, 4, RAM, DRUM, SHELL);
+                t.add(1, 114, 27, 4, SHAMAN, WICK, MOTH);
+                t.add(0, 321, 1, 1, REGENT);
+                t.add(0, 315, 25, 4, HEX, MOTH, BAT);
+                t.add(3, 374, 24, 4, RAM, DRUM, BAT);
+            }
+            default -> throw new IllegalArgumentException("熔火裂谷波次错误");
+        }
+    }
+
     /** 把分组编队展开成事件列表，按时间稳定排序以固定同帧敌人的编号。 */
     private static final class Timeline {
         private final List<Spawn> spawns = new ArrayList<>();
@@ -318,7 +474,7 @@ public final class Waves {
             add(1, start, gap, repeat, pattern);
         }
 
-        private void add(int route, int start, int gap, int repeat, EnemyType[] pattern) {
+        private void add(int route, int start, int gap, int repeat, EnemyType... pattern) {
             if (route >= routes || gap < 1 || repeat < 1 || pattern.length == 0) {
                 throw new IllegalArgumentException("出怪编队参数错误");
             }

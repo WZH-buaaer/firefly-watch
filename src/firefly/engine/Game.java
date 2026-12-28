@@ -140,6 +140,18 @@ public final class Game {
         return enemies().size() + plan.size() - spawned;
     }
 
+    /** 与总剩余数口径相同，计入还未进入视野的编队和场上存活的影灵。 */
+    public int remainingOn(int lane) {
+        int count=0;
+        for (int i=spawned;i<plan.size();i++) {
+            if (plan.get(i).route()==lane) count++;
+        }
+        for (Enemy enemy:enemies()) {
+            if (enemy.lane()==lane) count++;
+        }
+        return count;
+    }
+
     public int spawned() {
         return spawned + summoned;
     }
@@ -169,6 +181,30 @@ public final class Game {
 
     public int duration(Skill skill) {
         return owns(Relic.HOURGLASS) ? shortened(skill.cooldown()) : skill.cooldown();
+    }
+
+    /** 机关按地图中的位置编号，各自冷却，不受玩家法术冷却和沙漏影响。 */
+    public int mechanismCooldown(int index) {
+        MechanismState state = combat.mechanism(index);
+        return state == null ? 0 : state.cooldown();
+    }
+
+    public int mechanismActive(int index) {
+        MechanismState state = combat.mechanism(index);
+        return state == null ? 0 : state.active();
+    }
+
+    /** 界面亮灯和发动指令使用同一套有效目标判定。 */
+    public boolean canActivate(int index) {
+        MechanismState state = combat.mechanism(index);
+        return phase == Phase.ACTIVE && state != null && state.canActivate();
+    }
+
+    /** 瞬发伤害也可能直接结束当前波，必须在接受下一条操作前结算。 */
+    public boolean activate(int index) {
+        if (phase != Phase.ACTIVE || !combat.activate(index)) return false;
+        checkOutcome();
+        return true;
     }
 
     public List<Relic> relics() {
@@ -294,10 +330,14 @@ public final class Game {
         return true;
     }
 
+    private boolean inside(int x, int y) {
+        return x >= 0 && x < stage.width() && y >= 0 && y < stage.height();
+    }
+
     public Point rallyPoint(int slot, int x, int y) {
         Tower tower = tower(slot);
         if (!canManageTowers() || tower == null || tower.type() != TowerType.CAMP ||
-                x < 0 || x >= 1000 || y < 0 || y >= 690) return null;
+                !inside(x,y)) return null;
         return barracks.nearest(tower,new Point(x,y));
     }
 
@@ -354,7 +394,7 @@ public final class Game {
         if (phase != Phase.ACTIVE || skill == null || cooldown(skill) > 0) {
             return false;
         }
-        if (skill == Skill.NOVA && (x < 0 || x >= 1000 || y < 0 || y >= 690)) {
+        if (skill == Skill.NOVA && !inside(x,y)) {
             return false;
         }
         if (!combat.cast(skill, x, y)) {
@@ -450,11 +490,10 @@ public final class Game {
 
     /** 最后一只怪正好扣光生命时优先判负，不能同时领取过关奖励。 */
     private void checkOutcome() {
+        if (lives > 0 && remaining() > 0) return;
+        combat.endMechanisms();
         if (lives == 0) {
             phase = Phase.LOST;
-            return;
-        }
-        if (remaining() > 0) {
             return;
         }
 
@@ -466,7 +505,7 @@ public final class Game {
         int bonus = 18 + wave * 3;
         coins += bonus;
         baseScore += 100;
-        emit(Fx.change(Kind.REWARD, 500, 120, bonus));
+        emit(Fx.change(Kind.REWARD, stage.width() / 2.0, 120, bonus));
 
         if (wave == stage.waves()) {
             phase = Phase.WON;

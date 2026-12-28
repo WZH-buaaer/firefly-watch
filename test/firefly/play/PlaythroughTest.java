@@ -3,8 +3,10 @@ package firefly.play;
 import firefly.data.Atlas;
 import firefly.data.Branch;
 import firefly.data.Difficulty;
+import firefly.data.EnemyType;
 import firefly.data.Relic;
 import firefly.data.Stage;
+import firefly.data.Talent;
 import firefly.data.TowerType;
 import firefly.data.Waves;
 import firefly.engine.Enemy;
@@ -36,14 +38,18 @@ public final class PlaythroughTest {
             {4, 5, 11, 12, 7, 8, 6, 0},
             {1, 11, 4, 2, 5, 8, 0, 9},
             {9, 5, 4, 8, 2, 7, 3, 6},
-            {0, 8, 4, 6, 5, 7, 1, 2}
+            {0, 8, 4, 6, 5, 7, 1, 2},
+            {1, 4, 0, 2, 3, 5, 9, 10},
+            {1, 2, 0, 3, 5, 4, 6, 12}
     };
     private static final TowerType[][] PLANTS = {
             {MORTAR, BUD, SPARK, CAMP, BUD, MORTAR, BUD, FROST},
             {MORTAR, BUD, BUD, CAMP, BUD, MORTAR, BUD, SPARK},
             {SPARK, BUD, BUD, CAMP, BUD, SPARK, BUD, FROST},
             {MORTAR, BUD, FROST, CAMP, BUD, MORTAR, BUD, MORTAR},
-            {BUD, BUD, SPORE, PRISM, MORTAR, FROST, FROST, BUD}
+            {BUD, BUD, SPORE, PRISM, MORTAR, FROST, FROST, BUD},
+            {BUD, BUD, MORTAR, BUD, MORTAR, FROST, FROST, BUD},
+            {BUD, BUD, MORTAR, FROST, MORTAR, FROST, FROST, BUD}
     };
     // 同一位置第一次出现时建造，此后再出现就升级。金币不足则等下波再试。
     private static final int[] PURCHASES = {
@@ -70,7 +76,11 @@ public final class PlaythroughTest {
             while (index < PURCHASES.length && purchase(session, PURCHASES[index])) {
                 index++;
             }
+            if (map >= 6 && index == PURCHASES.length) train(session);
             check(session.submit(START, 0, 0), "开波失败");
+            Game active = session.game();
+            boolean ritualWave = Waves.plan(active.stage(), active.wave(), difficulty).stream()
+                    .anyMatch(spawn -> spawn.type() == EnemyType.REGENT);
             while (session.game().phase() == Phase.ACTIVE) {
                 Game game = session.game();
                 check(game.tick() < Recording.MAX_TICKS, "战斗未在预期时间内结束");
@@ -81,7 +91,7 @@ public final class PlaythroughTest {
                     session = saveAndLoad(session);
                     resumed = true;
                 }
-                useSkills(session);
+                useSkills(session, ritualWave);
             }
             spawned += session.game().waveSize();
             if (session.game().phase() == Phase.CHOICE) {
@@ -105,7 +115,7 @@ public final class PlaythroughTest {
         if (game.tower(slot).level()==2) {
             // 只使用新玩家已有的路线，测试不借用账号中已经解锁的进阶权限。
             Branch path = switch (type) {
-                case BUD -> game.stage().id()!=5 && position==1 ? Branch.RANGER : Branch.THORN;
+                case BUD -> game.stage().id() < 5 && position == 1 ? Branch.RANGER : Branch.THORN;
                 case MORTAR -> Branch.VOLCANO;
                 case SPARK -> Branch.STORM;
                 case CAMP -> Branch.SHIELD;
@@ -116,6 +126,19 @@ public final class PlaythroughTest {
             return session.submit(SPECIALIZE,slot,path.ordinal());
         }
         return session.submit(UPGRADE, slot, 0);
+    }
+
+    /** 大地图后半段按建塔顺序补齐专长。买不起较贵的技能时继续尝试其他塔。 */
+    private static void train(Session session) {
+        for (int slot : SLOTS[session.game().stage().id() - 1]) {
+            Tower tower = session.game().tower(slot);
+            for (int skill = 0; skill < 2; skill++) {
+                int maximum = Talent.of(tower.branch(), skill).maxRank();
+                while (tower.rank(skill) < maximum) {
+                    if (!session.submit(TRAIN, slot, skill)) break;
+                }
+            }
+        }
     }
 
     private static void chooseRelic(Session session) {
@@ -129,15 +152,20 @@ public final class PlaythroughTest {
     }
 
     /** 蛾皇波留霜之息打断蓄力，其余波次六只以上就冻结。流星雨至少覆盖四只才释放。 */
-    private static void useSkills(Session session) {
+    private static void useSkills(Session session, boolean ritualWave) {
         Game game = session.game();
+        // 每 1/6 秒检查一次机关，只在范围内有目标时触发。
+        if (game.tick() % 5 == 0) {
+            for (int i = 0; i < game.stage().mechanisms().size(); i++) {
+                if (game.canActivate(i)) check(session.submit(ACTIVATE, i, 0), "机关激活失败");
+            }
+        }
         for (Tower camp : game.towers()) {
             if (camp.type()!=CAMP || camp.commandCooldown()!=0) continue;
             if (game.guards().stream().anyMatch(g -> g.slot()==camp.slot() && g.fighting())) {
                 session.submit(COMMAND,camp.slot(),0);
             }
         }
-        boolean ritualWave=game.stage().id()==5 && (game.wave()==6 || game.wave()==10);
         boolean freeze=ritualWave ? game.enemies().stream().anyMatch(Enemy::charging) : game.enemies().size()>=6;
         if (freeze && game.cooldown(Skill.FREEZE) == 0) {
             check(session.submit(FREEZE, 0, 0), "全场冻结失败");
@@ -201,6 +229,9 @@ public final class PlaythroughTest {
         }
         Recording full = run(stage.id(), difficulty);
         check(full.stars() == 3 && full.kills() >= expectedKills, "防线出现漏怪");
+        if (!stage.mechanisms().isEmpty()) {
+            check(full.uses(ACTIVATE) > 0 && full.uses(TRAIN) > 0, "新关卡未使用机关或学习专长");
+        }
         Recording resumed = play(stage.id(), difficulty, true);
         check(full.equals(resumed), "读档续玩与连续游玩的指令或结果不同");
         Playback replay = new Playback(resumed);
