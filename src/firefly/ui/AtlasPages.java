@@ -38,7 +38,7 @@ final class AtlasPages {
 
     void maps(Graphics2D g) {
         for (Difficulty mode : Difficulty.values()) {
-            ui.button(g,546 + 142*mode.ordinal(),124,126,46,mode.title(),mode == app.difficulty,() -> {
+            ui.button(g,225 + 142*mode.ordinal(),124,126,46,mode.title(),mode == app.difficulty,() -> {
                 app.difficulty = mode;
                 app.cue(Chimes.Cue.CLICK);
             });
@@ -52,7 +52,7 @@ final class AtlasPages {
                     : expedition(g,stage,38+(id-6)*651);
             if(hot) tip=stage.description()+"    "+stage.slots().size()+" 个塔位    "+stage.lives()+" 点生命";
         }
-        mid(g,tip,680,775,17,LIGHT);
+        mid(g,app.spirits.rosterBar(g,tip),680,775,17,LIGHT);
     }
 
     private void thumbnail(Graphics2D g,Stage stage,int x,int y,int w,int h) {

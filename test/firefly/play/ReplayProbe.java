@@ -5,6 +5,7 @@ import firefly.data.Branch;
 import firefly.data.Loadout;
 import firefly.data.Point;
 import firefly.data.Difficulty;
+import firefly.data.SpiritType;
 import firefly.data.TowerType;
 import firefly.engine.Enemy;
 import firefly.engine.Game;
@@ -12,6 +13,7 @@ import firefly.engine.Guard;
 import firefly.engine.Phase;
 import firefly.engine.Shot;
 import firefly.engine.Skill;
+import firefly.engine.Spirit;
 import firefly.engine.Target;
 import firefly.engine.Tower;
 
@@ -22,13 +24,16 @@ import java.util.Random;
 import static firefly.play.Order.Op.*;
 
 /**
- * 可重复的回放压力测试。每张地图、每种难度各模拟 20 局。
+ * 可重复的回放压力测试。每张地图、每种难度先复现原有 20 局，再分别携带每只守护灵。
  * 模拟玩家与战斗逻辑使用独立的随机序列，失败时可根据地图、难度和种子复现。
  */
 public final class ReplayProbe {
     private final EnumSet<Phase> phases = EnumSet.noneOf(Phase.class);
     private final EnumSet<Order.Op> actions = EnumSet.noneOf(Order.Op.class);
     private final BitSet activated = new BitSet();
+    private final EnumSet<SpiritType> invoked = EnumSet.noneOf(SpiritType.class);
+    private int invocations;
+    private int flights;
     private int activations;
     private int largeRallies;
     private int largeNovas;
@@ -45,9 +50,15 @@ public final class ReplayProbe {
                 int rallies = probe.largeRallies;
                 int novas = probe.largeNovas;
                 for (int seed = 0; seed < 20; seed++) {
-                    probe.play(map, difficulty, seed);
+                    probe.play(map, difficulty, seed, null);
+                }
+                probe.invoked.clear();
+                for (SpiritType type : SpiritType.values()) {
+                    probe.play(map, difficulty, type.ordinal(), type);
                 }
                 String scene = Atlas.stage(map).name() + " " + difficulty;
+                check(probe.invoked.equals(EnumSet.allOf(SpiritType.class)),
+                        scene + " 未覆盖所有守护灵的施法 " + probe.invoked);
                 check(probe.activated.cardinality() == Atlas.stage(map).mechanisms().size(),
                         scene + " 未逐一启用地图机关");
                 if (Atlas.stage(map).width() > 1000 || Atlas.stage(map).height() > 690) {
@@ -59,12 +70,12 @@ public final class ReplayProbe {
         check(probe.phases.equals(EnumSet.allOf(Phase.class)), "未覆盖全部游戏状态");
         check(probe.actions.equals(EnumSet.allOf(Order.Op.class)), "未覆盖全部操作");
         System.out.printf("ReplayProbe passed: %d games, %d snapshots, %d orders, %d ticks, "
-                        + "%d activations, %d extended rallies, %d extended novas%n",
+                        + "%d activations, %d extended rallies, %d extended novas, %d flights, %d invocations%n",
                 probe.campaigns, probe.snapshots, probe.orders, probe.ticks,
-                probe.activations, probe.largeRallies, probe.largeNovas);
+                probe.activations, probe.largeRallies, probe.largeNovas, probe.flights, probe.invocations);
     }
 
-    private void play(int map, Difficulty difficulty, int seed) {
+    private void play(int map, Difficulty difficulty, int seed, SpiritType spirit) {
         // 0 至 15 恰好覆盖四条永久路线的全部权限组合。
         Session session = new Session(Atlas.stage(map), difficulty, seed, seed % 16);
         Game game = session.game();
@@ -76,10 +87,19 @@ public final class ReplayProbe {
                 for (int i = 0; i < 8; i++) {
                     manageTower(player, session);
                 }
+                if (spirit != null && game.wave() == 0) {
+                    check(session.submit(SPIRIT, spirit.ordinal(), 0), "守护灵不能出战");
+                    Point post = spirit == SpiritType.GROVE
+                            ? game.stage().slots().get(game.towers().get(0).slot())
+                            : game.stage().routes().get(0).at(80);
+                    session.submit(MOVE_SPIRIT, (int) post.x(), (int) post.y());
+                    compare(session);
+                }
                 check(session.submit(START, 0, 0), "无法开波");
                 while (game.phase() == Phase.ACTIVE) {
                     check(game.tick() < 20000, "超过模拟帧数上限");
                     game.step();
+                    if (spirit != null && game.phase() == Phase.ACTIVE) directSpirit(player, session);
                     actDuringWave(player, session);
                     if (game.tick() % (15 * Game.TICKS_PER_SECOND) == 0) {
                         compare(session);
@@ -102,9 +122,39 @@ public final class ReplayProbe {
             ticks += game.tick();
             campaigns++;
         } catch (AssertionError | RuntimeException ex) {
-            throw new AssertionError("地图 " + map + "，难度 " + difficulty + "，种子 " + seed
+            throw new AssertionError("地图 " + map + "，难度 " + difficulty + "，守护灵 " + spirit + "，种子 " + seed
                     + "，逻辑帧 " + game.tick() + "，" + ex.getMessage(), ex);
         }
+    }
+
+    private void directSpirit(Random player, Session session) {
+        Game game = session.game();
+        SpiritType type = game.spirit().type();
+        if (!invoked.contains(type) || player.nextInt(17) == 0) {
+            boolean ready = game.canInvokeSpirit();
+            boolean accepted = session.submit(INVOKE, 0, 0);
+            check(ready == accepted, "守护灵技能就绪与施放结果不一致");
+            if (accepted) {
+                invocations++;
+                if (invoked.add(type)) compare(session);
+            }
+        }
+        if (game.phase() != Phase.ACTIVE || !invoked.contains(type) || player.nextInt(116) != 0) return;
+        int x, y;
+        if (type == SpiritType.GROVE && !game.towers().isEmpty()) {
+            Tower tower = game.towers().get(player.nextInt(game.towers().size()));
+            Point p = game.stage().slots().get(tower.slot());
+            x = (int) p.x();
+            y = (int) p.y();
+        } else if (!game.enemies().isEmpty() && player.nextBoolean()) {
+            Enemy target = game.enemies().get(player.nextInt(game.enemies().size()));
+            x = Math.max(0, (int) target.x());
+            y = (int) target.y();
+        } else {
+            x = player.nextInt(game.stage().width());
+            y = player.nextInt(game.stage().height());
+        }
+        if (session.submit(MOVE_SPIRIT, x, y)) flights++;
     }
 
     private static void manageTower(Random player, Session session) {
@@ -201,12 +251,25 @@ public final class ReplayProbe {
                     && live.mechanismActive(i) == restored.mechanismActive(i),
                     "机关就绪、冷却或持续帧数不一致，索引 " + i);
         }
+        compareSpirit(live, restored);
         compareTowers(live, restored);
         compareGuards(live, restored);
         compareEnemies(live, restored);
         compareShots(live, restored);
         phases.add(live.phase());
         snapshots++;
+    }
+
+    static void compareSpirit(Game live, Game restored) {
+        Spirit a = live.spirit(), b = restored.spirit();
+        check((a == null) == (b == null), "是否有守护灵出战不一致");
+        if (a == null) return;
+        check(a.type() == b.type() && a.level() == b.level() && a.kills() == b.kills(),
+                "守护灵类型、等级或击退数不一致");
+        check(a.x() == b.x() && a.y() == b.y() && a.targetX() == b.targetX() && a.targetY() == b.targetY()
+                && a.moving() == b.moving() && a.flip() == b.flip(), "守护灵飞行、目标或朝向不一致");
+        check(a.cooldown() == b.cooldown() && a.attackCooldown() == b.attackCooldown()
+                && live.canInvokeSpirit() == restored.canInvokeSpirit(), "守护灵技能或攻击冷却不一致");
     }
 
     private static void compareTowers(Game live, Game restored) {
@@ -219,6 +282,7 @@ public final class ReplayProbe {
             check(a.flip() == b.flip() && a.target() == b.target() && a.kills() == b.kills()
                     && a.cooldown() == b.cooldown(), "防御塔战斗状态不一致，索引 " + i);
             check(a.rank(0)==b.rank(0) && a.rank(1)==b.rank(1),"专长等级不一致");
+            check(a.blessing() == b.blessing(), "森角鹿增伤剩余时间不一致");
             check(a.branch()==b.branch() && a.cursed()==b.cursed()
                     && a.commandTime()==b.commandTime() && a.commandCooldown()==b.commandCooldown()
                     && java.util.Objects.equals(a.rally(),b.rally()), "进阶或集结信息不一致");

@@ -49,9 +49,19 @@ final class Combat {
     boolean activate(int index) {
         MechanismState state = mechanism(index);
         if (state == null || !state.activate()) return false;
+        settleInstant();
+        return true;
+    }
+
+    void invoke(Spirit spirit) {
+        spirit.invoke(enemyView);
+        settleInstant();
+    }
+
+    /** 帧间的瞬发操作也要立即判定召唤和阵亡，避免结算遗漏最后一个敌人。 */
+    private void settleInstant() {
         summonWisps();
         settle();
-        return true;
     }
 
     void endMechanisms() {
@@ -92,6 +102,10 @@ final class Combat {
         }
         advanceShots();
         game.advanceGuards(this);
+        if (game.spirit() != null) {
+            game.spirit().advance(this);
+            for (Tower tower : game.towers()) tower.tickBlessing();
+        }
         summonWisps();
         advanceRituals();
         for (Enemy enemy : enemies) {
@@ -235,7 +249,7 @@ final class Combat {
 
     /** 一次开火只抽取一次暴击，所有连锁或溅射目标共用结果。 */
     private double rollDamage(Tower tower) {
-        double damage = game.damage(tower.type(), tower.level());
+        double damage = game.damage(tower.type(), tower.level()) * tower.damageMultiplier();
         if (game.owns(Relic.LUCK) && attackRandom.nextInt(100) < CRITICAL_CHANCE) {
             damage *= 2;
         }
@@ -328,7 +342,7 @@ final class Combat {
         }
     }
 
-    private Enemy nearestUnhit(double x, double y, List<Enemy> hit, int radius) {
+    Enemy nearestUnhit(double x, double y, List<Enemy> hit, int radius) {
         Enemy closest = null;
         double minimum = Double.POSITIVE_INFINITY;
         for (Enemy enemy : enemies) {
@@ -473,8 +487,7 @@ final class Combat {
         }
         if (affected) {
             game.emit(Fx.area(Kind.NOVA, x, y, radius));
-            summonWisps();
-            settle();
+            settleInstant();
         }
         return affected;
     }

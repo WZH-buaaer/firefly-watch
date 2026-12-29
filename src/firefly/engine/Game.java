@@ -8,6 +8,7 @@ import firefly.data.Loadout;
 import firefly.data.Point;
 import firefly.data.Relic;
 import firefly.data.Spawn;
+import firefly.data.SpiritType;
 import firefly.data.Stage;
 import firefly.data.Talent;
 import firefly.data.TowerType;
@@ -54,6 +55,7 @@ public final class Game {
     private final int[] cooldowns = new int[Skill.values().length];
 
     private Phase phase = Phase.READY;
+    private Spirit spirit;
     private List<Spawn> plan = List.of();
     private int tick;
     private int wave;
@@ -203,6 +205,34 @@ public final class Game {
     /** 瞬发伤害也可能直接结束当前波，必须在接受下一条操作前结算。 */
     public boolean activate(int index) {
         if (phase != Phase.ACTIVE || !combat.activate(index)) return false;
+        checkOutcome();
+        return true;
+    }
+
+    /** 老录像中没有选灵指令，从始至终使用原有的战斗流程。 */
+    public Spirit spirit() {
+        return spirit;
+    }
+
+    /** 可在首波前自由选择、替换或撤回守护灵，不改变金币和出战塔种。 */
+    public boolean selectSpirit(SpiritType type) {
+        if (wave != 0 || phase != Phase.READY || type == (spirit == null ? null : spirit.type())) return false;
+        spirit = type == null ? null : new Spirit(this, type, spirit);
+        return true;
+    }
+
+    public boolean moveSpirit(int x, int y) {
+        return spirit != null && (phase == Phase.READY || phase == Phase.ACTIVE)
+                && inside(x, y) && spirit.move(x, y);
+    }
+
+    public boolean canInvokeSpirit() {
+        return phase == Phase.ACTIVE && spirit != null && spirit.canInvoke(enemies());
+    }
+
+    public boolean invokeSpirit() {
+        if (!canInvokeSpirit()) return false;
+        combat.invoke(spirit);
         checkOutcome();
         return true;
     }
@@ -499,6 +529,7 @@ public final class Game {
 
         combat.clearShots();
         barracks.regroup();
+        if (spirit != null) spirit.regroup(wave);
         for (Tower tower : towers) {
             tower.reload();
         }

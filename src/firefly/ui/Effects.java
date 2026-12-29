@@ -1,6 +1,7 @@
 package firefly.ui;
 
 import firefly.engine.Fx;
+import firefly.data.SpiritType;
 import java.awt.*;
 import java.awt.geom.Ellipse2D;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ final class Effects {
             double lifespan=switch(fx.kind()) {
                 case HIT -> .14;
                 case SPARK, BEAM -> .24;
+                case SPIRIT_SHOT -> .27;
+                case SPIRIT_CAST -> .84;
                 case BALLISTA -> .34;
                 case VOLCANO -> .49;
                 case SLUICE -> .88;
@@ -47,6 +50,7 @@ final class Effects {
             double life=(time-b.born())/b.lifetime();
             Color hue=switch(fx.kind()) {
                 case HIT -> LIGHT;
+                case SPIRIT_SHOT, SPIRIT_CAST -> SpiritPanel.hue(SpiritType.values()[fx.amount()]);
                 case SPARK -> ACCENT[3];
                 case KILL, REWARD, NOVA -> GOLD;
                 case FREEZE -> ICE;
@@ -64,6 +68,8 @@ final class Effects {
             switch(fx.kind()) {
                 case HIT -> star(g,x,y,17*(1-life),6,fade);
                 case SPARK -> lightning(g,fx,fade);
+                case SPIRIT_SHOT -> spiritShot(g,fx,life,fade);
+                case SPIRIT_CAST -> spiritCast(g,fx,life,fade);
                 case BALLISTA -> bolt(g,fx,life,fade);
                 case VOLCANO, SLUICE -> pulse(g,fx,life,fade);
                 case BEAM -> beam(g,fx,life,fade);
@@ -105,6 +111,56 @@ final class Effects {
                         box(g,center-106,top-17,212,34,12,alpha(SKY,fade.getAlpha()),fade);
                         mid(g,title,center,top,18,fade);
                     }
+                }
+            }
+        }
+    }
+
+    private void spiritShot(Graphics2D g,Fx fx,double life,Color tint) {
+        double t=Math.min(1,life*1.8);
+        double dx=fx.toX()-fx.x(),dy=fx.toY()-fx.y();
+        for(int i=4;i>=0;i--) {
+            double p=Math.max(0,t-.08*i);
+            double x=fx.x()+p*dx, y=fx.y()+p*dy-72*p*(1-p);
+            disk(g,x,y,7-i,alpha(tint,tint.getAlpha()*(5-i)/5));
+            if(i==0) star(g,x,y,10,4,alpha(LIGHT,tint.getAlpha()));
+        }
+        if(t==1) {
+            scatter(g,(int)fx.toX(),(int)fx.toY(),life,tint,24);
+            if(fx.radius()>0) disk(g,fx.toX(),fx.toY(),fx.radius(),alpha(tint,tint.getAlpha()/3));
+        }
+    }
+
+    /** 火舌、冰晶和藤叶从施法时的位置向外展开，守护灵飞离后范围仍留在原地。 */
+    private void spiritCast(Graphics2D g,Fx fx,double life,Color tint) {
+        double r=fx.radius(), wave=r*(1-Math.pow(1-life,4));
+        double x=fx.x(),y=fx.y();
+        SpiritType type=SpiritType.values()[fx.amount()];
+        disk(g,x,y,wave,alpha(tint,tint.getAlpha()/4));
+        g.setColor(tint);
+        g.setStroke(new BasicStroke((float)(1+5*(1-life))));
+        g.draw(new Ellipse2D.Double(x-wave,y-wave,2*wave,2*wave));
+        for(int i=0;i<18;i++) {
+            double a=i*Math.PI/9+life*.7;
+            double d=wave*(i%2==0?.94:.67);
+            double px=x+d*Math.cos(a),py=y+d*Math.sin(a);
+            int strength=tint.getAlpha();
+            switch(type) {
+                case EMBER -> {
+                    double flame=16+12*Math.sin(i*7+life*12);
+                    line(g,px,py,px+6,py-flame,9,tint);
+                    line(g,px,py,px+3,py-flame*.58,5,alpha(GOLD,strength));
+                    star(g,px+4,py-flame-10*life,6,4,alpha(LIGHT,strength));
+                }
+                case FROST -> {
+                    if(i%3==0) line(g,x,y,px,py,3,alpha(LIGHT,strength/2));
+                    snow(g,(int)px,(int)py,i%3==0?16:8,tint);
+                }
+                case GROVE -> {
+                    double u=Math.cos(a+1.2),v=Math.sin(a+1.2);
+                    line(g,px-8*u,py-8*v,px+8*u,py+8*v,9,tint);
+                    line(g,px,py,px+10*u,py+10*v,2,alpha(LIGHT,strength));
+                    star(g,px,py-12,6,4,alpha(GOLD,strength));
                 }
             }
         }

@@ -53,7 +53,7 @@ final class Expedition {
         for(int i=0;i<app.game.stage().mechanisms().size();i++) {
             if(ui.over(20+i*TAB,BAR,TAB-6,TAB_HEIGHT)) return i;
         }
-        if (app.rallying || app.aiming || app.blueprint!=null) return -1;
+        if (app.rallying || app.aiming || app.spirits.directing || app.blueprint!=null) return -1;
         return deviceAt(camera.worldX(ui),camera.worldY(ui));
     }
 
@@ -251,15 +251,25 @@ final class Expedition {
             Point p=spec.center();
             star(m,p.x()*sx,p.y()*sy,5,4,tint(spec.kind()));
         }
+        var spirit=game.spirit();
+        if(spirit!=null) {
+            double u=spirit.x()*sx,v=spirit.y()*sy;
+            if(spirit.moving()) line(m,u,v,spirit.targetX()*sx,spirit.targetY()*sy,1.5f,LIGHT);
+            disk(m,u,v,6,SKY);
+            star(m,u,v,6,4,SpiritPanel.hue(spirit.type()));
+        }
         m.setColor(LIGHT);
         m.setStroke(new BasicStroke(1.8f));
         m.draw(new Rectangle2D.Double(w*camera.leftFraction()+1,h*camera.topFraction()+1,
                 w/camera.zoom()-2,h/camera.zoom()-2));
         m.dispose();
         box(g,x,y,w,h,7,null,ui.over(x,y,w,h)?GOLD:EDGE);
-        ui.add(x,y,w,h,() -> camera.center((ui.x-x)/(double)w,(ui.y-y)/(double)h));
+        ui.add(x,y,w,h,() -> {
+            if(app.spirits.directing) app.spirits.move((int)((ui.x-x)/sx),(int)((ui.y-y)/sy));
+            else camera.center((ui.x-x)/(double)w,(ui.y-y)/(double)h);
+        });
         mid(g,Math.round(camera.zoom()*100)+"%",1276,y+15,18,ICE);
-        mid(g,"点击图中定位",1276,y+42,14,MUTE);
+        mid(g,app.spirits.directing?"点击图中调遣":"点击图中定位",1276,y+42,14,MUTE);
         if (ready) {
             ui.button(g,1233,y+66,90,39,"撤销 Z",false,app.canUndo()?app::undo:null);
         } else {

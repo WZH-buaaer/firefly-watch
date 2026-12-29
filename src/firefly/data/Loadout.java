@@ -56,7 +56,7 @@ public record Loadout(int map, int mask) {
     public static String requirement(Branch branch) {
         return switch (branch) {
             case TIDE -> "首次守住灯屋";
-            case CLUSTER -> "单局施法至少 5 次";
+            case CLUSTER -> "单局施放 Q / E 至少 5 次";
             case ECLIPSE -> "一局建过四种塔";
             case HUNTER -> "任意关卡获得三星";
             default -> "";

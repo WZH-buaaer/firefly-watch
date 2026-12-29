@@ -5,6 +5,7 @@ import firefly.data.Branch;
 import firefly.data.EnemyType;
 import firefly.data.Point;
 import firefly.data.Route;
+import firefly.data.SpiritType;
 import firefly.engine.*;
 import java.awt.*;
 import java.awt.geom.*;
@@ -121,8 +122,11 @@ final class TacticalOverlay {
                     "下次蓄力   "+(e.phaseNumber()==1?"70%":"35%")+" 生命    预留冻结或沉默";
             if(charge) {
                 int tenths=(t*10+Game.TICKS_PER_SECOND-1)/Game.TICKS_PER_SECOND;
+                Spirit owl=game.spirit();
+                boolean canSilence=owl!=null && owl.type()==SpiritType.FROST && game.canInvokeSpirit()
+                        && Math.hypot(owl.x()-e.x(),owl.y()-e.y())<=owl.type().radius();
                 note="蚀日蓄力   "+tenths/10+"."+tenths%10+" 秒    "+
-                        (replay?"冻结或沉默可打断":ready?"按 E 打断！":"霜之息冷却中，可用沉默打断");
+                        (replay?"冻结或沉默可打断":canSilence?"按 G 释放霜寂打断！":ready?"按 E 打断！":"霜之息冷却中，可用沉默打断");
             }
             left(g,note,345,68,15,charge?GOLD:e.empowered()?ROSE:LIGHT);
             return;

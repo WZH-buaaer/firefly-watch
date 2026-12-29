@@ -27,7 +27,7 @@ import static firefly.play.Order.Op;
 public final class ForestPanel extends JPanel implements AutoCloseable {
     private static final long serialVersionUID = 1L;
     enum Screen { HOME, MAPS, GUIDE, LOG, PLAY }
-    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE, TRAIN, SETTINGS, DETAIL, CATALOG }
+    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE, TRAIN, SETTINGS, DETAIL, CATALOG, SPIRITS }
 
     Dialog detailReturn = Dialog.NONE;
     Branch catalog;
@@ -37,6 +37,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     final Preferences settings = new Preferences(this);
     final Controls controls = new Controls();
     final BattleCamera camera = new BattleCamera();
+    final SpiritPanel spirits = new SpiritPanel(this);
     final Expedition expedition = new Expedition(this);
     final EclipseTrial trial = new EclipseTrial(this);
     final Landscape scene = new Landscape();
@@ -90,7 +91,9 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
                     if (canNavigate() && camera.zoomed() && camera.contains(controls)) camera.beginDrag(controls);
                     else if (dialog == Dialog.NONE) clearSelection();
                 } else if (SwingUtilities.isLeftMouseButton(e)) {
-                    controls.press();
+                    if (e.isShiftDown() && spirits.canDirect() && camera.contains(controls)) {
+                        spirits.move(camera.worldX(controls),camera.worldY(controls));
+                    } else controls.press();
                 }
                 repaint();
             }
@@ -204,7 +207,16 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void start(int id) {
+        start(id,spirits.roster);
+    }
+
+    void restart() {
+        start(game.stage().id(),game.spirit()==null?null:game.spirit().type());
+    }
+
+    private void start(int id,SpiritType type) {
         attach(new Session(Atlas.stage(id),difficulty,ThreadLocalRandom.current().nextLong(),book.unlockMask()));
+        if (type!=null) order(Op.SPIRIT,type.ordinal(),0);
         checkpoint();
     }
 
@@ -401,9 +413,9 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         Phase phase = game.phase();
         if (!session.submit(op,p,q)) return false;
         cue(switch (op) {
-            case BUILD, UPGRADE, CHOOSE, SPECIALIZE, TRAIN, RALLY -> Cue.BUILD;
+            case BUILD, UPGRADE, CHOOSE, SPECIALIZE, TRAIN, RALLY, SPIRIT -> Cue.BUILD;
             case START -> Cue.START;
-            case NOVA, FREEZE, COMMAND, ACTIVATE -> Cue.SKILL;
+            case NOVA, FREEZE, COMMAND, ACTIVATE, INVOKE -> Cue.SKILL;
             default -> Cue.CLICK;
         });
         afterChange(phase);
@@ -411,6 +423,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void clearSelection() {
+        spirits.directing=false;
         aiming = false;
         rallying = false;
         blueprint = null;
@@ -426,6 +439,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             notice("还差 " + (type.cost()-game.coins()) + " 枚金币");
             return;
         }
+        spirits.directing=false;
         aiming = false;
         rallying = false;
         if (selected >= 0 && game.tower(selected) == null) {
@@ -450,6 +464,10 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     void clickField() {
         if (!camera.contains(controls)) return;
         int x=camera.worldX(controls), y=camera.worldY(controls);
+        if (spirits.directing) {
+            spirits.move(x,y);
+            return;
+        }
         if (rallying) {
             if (order(Op.RALLY,selected,Order.rallyKey(x,y))) {
                 rallying = false;
@@ -485,6 +503,10 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
                     inspect(nearest.type(),nearest);
                     return;
                 }
+            }
+            if (blueprint==null && spirits.hit(x,y)) {
+                spirits.direct();
+                return;
             }
             clearSelection();
         } else if (blueprint != null && game.tower(slot) == null) {
@@ -652,11 +674,15 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             } else if (screen == Screen.GUIDE) leaveGuide();
             else if (screen != Screen.PLAY) go(Screen.HOME);
             else if (ended()) returnHome();
-            else if (aiming || blueprint != null || selected != -1) clearSelection();
+            else if (aiming || spirits.directing || blueprint != null || selected != -1) clearSelection();
             else dialog = Dialog.PAUSE;
             return;
         }
         if (dialog != Dialog.NONE) {
+            if (dialog==Dialog.SPIRITS) {
+                spirits.key(key);
+                return;
+            }
             if (dialog==Dialog.TRAIN) {
                 if (key==KeyEvent.VK_1 || key==KeyEvent.VK_2) train(key-KeyEvent.VK_1);
                 if (key==KeyEvent.VK_U) dialog=Dialog.NONE;
@@ -674,11 +700,16 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             trial.handleKey(key);
             return;
         }
+        if (key==KeyEvent.VK_H && (screen==Screen.HOME || screen==Screen.MAPS || screen==Screen.PLAY)) {
+            spirits.open();
+            return;
+        }
         if (screen == Screen.HOME && key == KeyEvent.VK_ENTER) go(Screen.MAPS);
         if (screen != Screen.PLAY || ended()) return;
         if (key == KeyEvent.VK_P) { dialog = Dialog.PAUSE; return; }
         if (key == KeyEvent.VK_F) { cycleSpeed(); return; }
         if (canNavigate() && camera.key(key)) return;
+        if (key==KeyEvent.VK_X && game.phase()!=Phase.CHOICE) spirits.locate();
         if (playback != null) return;
         int index = key - KeyEvent.VK_1;
         if (game.phase() == Phase.CHOICE) {
@@ -687,6 +718,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             }
             return;
         }
+        if (key==KeyEvent.VK_V) spirits.direct();
+        if (key==KeyEvent.VK_G) spirits.cast();
         if (key>=KeyEvent.VK_J && key<=KeyEvent.VK_L) expedition.use(key-KeyEvent.VK_J);
         if (index >= 0 && index < TowerType.values().length) pickType(TowerType.values()[index]);
         if (key == KeyEvent.VK_Z) undo();
@@ -711,7 +744,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         if (screen == Screen.PLAY) field.draw(g);
         else menus.draw(g);
         if (dialog != Dialog.NONE) menus.dialog(g);
-        if (time < messageUntil && !message.isEmpty()) {
+        if (time < messageUntil && !message.isEmpty() && dialog!=Dialog.SPIRITS) {
             if (screen==Screen.PLAY && dialog==Dialog.NONE) {
                 // 战斗中的提示暂时替换底部操作说明，避免挡住金币、波数或首领血条。
                 int x=camera.large()?Expedition.HINT_X:27;
@@ -723,7 +756,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
                 mid(g,message,W/2,41,18,LIGHT);
             }
         }
-        int cursor = (aiming || rallying) && dialog == Dialog.NONE && controls.over(MAP_X,MAP_Y,1000,690)
+        int cursor = (aiming || rallying || spirits.directing) && dialog == Dialog.NONE && controls.over(MAP_X,MAP_Y,1000,690)
                 ? Cursor.CROSSHAIR_CURSOR : controls.hovering() ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;
         if (getCursor().getType()!=cursor) setCursor(Cursor.getPredefinedCursor(cursor));
         g.dispose();

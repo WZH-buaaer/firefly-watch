@@ -54,8 +54,8 @@ public final class Session {
         Order last = history.get(history.size() - 1);
         if (last.tick() != game.tick()) return false;
         return switch (last.op()) {
-            case BUILD, UPGRADE, SPECIALIZE, TRAIN, RALLY, SELL, TARGET -> true;
-            case START, CHOOSE, FREEZE, NOVA, COMMAND, ACTIVATE -> false;
+            case BUILD, UPGRADE, SPECIALIZE, TRAIN, RALLY, SELL, TARGET, SPIRIT, MOVE_SPIRIT -> true;
+            case START, CHOOSE, FREEZE, NOVA, COMMAND, ACTIVATE, INVOKE -> false;
         };
     }
 

@@ -389,6 +389,11 @@ public final class Enemy {
         return absorb(damage, ignoreArmor, 0);
     }
 
+    /** 灵力普攻不受固定护甲影响，仍可被护盾或魔法抗性抵挡。 */
+    boolean takeSpiritHit(double damage) {
+        return absorb(damage, true, type.resistPercent(true));
+    }
+
     boolean takeTowerHit(TowerType source, Branch branch, double damage) {
         if (branch == Branch.SUNLANCE) shield = false;
         boolean pierce = branch == Branch.RANGER;

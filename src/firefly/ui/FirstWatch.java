@@ -2,6 +2,7 @@ package firefly.ui;
 
 import firefly.art.Art;
 import firefly.data.EnemyType;
+import firefly.data.SpiritType;
 import firefly.engine.Enemy;
 import firefly.engine.Phase;
 import java.awt.Color;
@@ -115,7 +116,9 @@ final class FirstWatch {
             int count=app.game.stage().routes().size();
             String lane="单双三四".charAt(count-1)+"路进攻";
             String tip="Tab 查看路线与布阵建议";
-            if(forecast.containsKey(EnemyType.REGENT)) tip="蛾皇蓄力时按 E 打断";
+            if(forecast.containsKey(EnemyType.REGENT))
+                tip=app.game.spirit()!=null && app.game.spirit().type()==SpiritType.FROST
+                        ?"可用霜寂或霜之息打断蛾皇":"蛾皇蓄力时按 E 打断";
             else if(count>=3 && app.game.wave()==0) tip=count==3?"开闸将地面敌人冲回弯道":"在铁桥上拦敌，再启动喷口";
             else if(app.game.stage().id()==5 && app.game.wave()==0) tip="先建毒孢菇，再配棱光花";
             else if(!fresh.isEmpty()) {
@@ -132,7 +135,10 @@ final class FirstWatch {
         }
         String title;
         String instruction;
-        if (app.rallying) {
+        if (app.spirits.directing) {
+            title="调遣守护灵";
+            instruction="点击地图驻守，开战后按 G 施法。";
+        } else if (app.rallying) {
             title="移动集结点";
             instruction="点击亮起的道路，右键可取消。";
         } else if (app.blueprint!=null) {

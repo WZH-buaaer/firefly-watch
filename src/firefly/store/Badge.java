@@ -14,7 +14,7 @@ public enum Badge {
     HANDS("星术师", Branch.CLUSTER, r -> r.uses(Order.Op.NOVA) + r.uses(Order.Op.FREEZE) >= 5),
     TEAM("林中伙伴", Branch.ECLIPSE, Badge::builtFourTypes),
     BRIGHT("长明灯", Branch.HUNTER, r -> r.stars() == 3),
-    STILL("静默守卫", "不使用技能通关", r -> r.phase() == Phase.WON &&
+    STILL("静默守卫", "不使用 Q / E 通关", r -> r.phase() == Phase.WON &&
             r.uses(Order.Op.FREEZE) + r.uses(Order.Op.NOVA) == 0),
     NIGHT("破晓", "困难模式通关一次", r -> r.phase() == Phase.WON && r.difficulty() == Difficulty.HARD);
 

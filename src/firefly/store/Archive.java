@@ -18,8 +18,9 @@ import static java.nio.file.StandardCopyOption.*;
  */
 public final class Archive {
     private static final int MAGIC = 0x464C5931; // FLY1
-    // 旧版不能写回含七关成绩和机关指令的档案，分开保存，允许两个版本各自继续。
-    private static final int VERSION = 5;
+    // 旧版不识别守护灵指令，分开保存，允许两个版本各自继续。
+    private static final int VERSION = 6;
+    private static final int V5 = 5;
     private static final int V4 = 4;
     private static final int V3 = 3;
     private static final int V2 = 2;
@@ -30,7 +31,8 @@ public final class Archive {
     private static final List<Difficulty> OLD_MODES = List.of(Difficulty.NORMAL, Difficulty.HARD);
     public static final String FILE = "watch-v" + VERSION + ".dat";
     public static final String BACKUP = "watch-v" + VERSION + ".bak";
-    private static final int MAX_BYTES = 1_000_000;
+    // 断点和录像都可能写满 MOVE_SPIRIT。每条最多 25 字节，另给战绩和图鉴留空间。
+    private static final int MAX_BYTES = 2 * Recording.MAX_ORDERS * 25 + 16_384;
     private final Path file;
     private final Path backup;
     private boolean mainVerified;
@@ -73,7 +75,7 @@ public final class Archive {
      * 避免错误地用更早的档案覆盖进度。旧文件始终只读。
      */
     private Logbook importLegacy() {
-        for (int version = V4; version >= LEGACY; version--) {
+        for (int version = V5; version >= LEGACY; version--) {
             String base = version == LEGACY ? "watch" : "watch-v" + version;
             Path primary = file.resolveSibling(base + ".dat");
             Path spare = file.resolveSibling(base + ".bak");
@@ -83,6 +85,7 @@ public final class Archive {
                 try {
                     Logbook profile = read(candidate, version);
                     warning = switch (version) {
+                        case V5 -> "已继承 2.3 战绩、断点、录像和设置，保留原档案";
                         case V4 -> "已继承 2.2 战绩、断点、录像和设置，保留原档案";
                         case V3 -> "已继承 2.1 战绩、断点、录像和设置，保留原档案";
                         case V2 -> "已继承 2.0 战绩、断点与录像，保留原档案";

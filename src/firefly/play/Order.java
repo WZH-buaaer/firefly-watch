@@ -10,7 +10,8 @@ import firefly.engine.*;
 public record Order(int tick, Op op, int p, int q) {
     public enum Op {
         BUILD, UPGRADE, SELL, TARGET, NOVA, FREEZE, START, CHOOSE,
-        SPECIALIZE, RALLY, COMMAND, TRAIN, ACTIVATE
+        SPECIALIZE, RALLY, COMMAND, TRAIN, ACTIVATE,
+        SPIRIT, MOVE_SPIRIT, INVOKE
     }
 
     public Order {
@@ -24,8 +25,10 @@ public record Order(int tick, Op op, int p, int q) {
             case TRAIN -> p >= 0 && inRange(q, 2);
             case RALLY -> p >= 0 && validRally(q);
             case TARGET -> p >= 0 && inRange(q, Target.values().length);
-            case NOVA -> inRange(p, Stage.MAX_WIDTH) && inRange(q, Stage.MAX_HEIGHT);
-            case FREEZE, START -> p == 0 && q == 0;
+            // -1 表示取消出战。未录制指令的旧战局也从无守护灵开始。
+            case SPIRIT -> (p == -1 || inRange(p, SpiritType.values().length)) && q == 0;
+            case NOVA, MOVE_SPIRIT -> inRange(p, Stage.MAX_WIDTH) && inRange(q, Stage.MAX_HEIGHT);
+            case FREEZE, START, INVOKE -> p == 0 && q == 0;
             case CHOOSE -> inRange(p, Relic.values().length) && q == 0;
         };
         if (!valid) {
@@ -79,6 +82,9 @@ public record Order(int tick, Op op, int p, int q) {
             case RALLY -> game.rally(p, rallyX(q), rallyY(q));
             case COMMAND -> game.command(p);
             case ACTIVATE -> game.activate(p);
+            case SPIRIT -> game.selectSpirit(p == -1 ? null : SpiritType.values()[p]);
+            case MOVE_SPIRIT -> game.moveSpirit(p, q);
+            case INVOKE -> game.invokeSpirit();
             case SELL -> game.sell(p);
             case TARGET -> game.target(p, Target.values()[q]);
             case NOVA -> game.cast(Skill.NOVA, p, q);

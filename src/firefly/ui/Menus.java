@@ -63,19 +63,14 @@ final class Menus {
         box(g,191,trialY,384,47,15,hot?PANEL:alpha(DEEP,228),hot?GOLD:c(0x977C56));
         Art.enemy(g,EnemyType.REGENT,229,trialY+23,51,app.time,false);
         label(g,"蚀日演练",265,trialY+23,19,GOLD);
-        right(g,"试用新塔与首领战  ›",555,trialY+23,16,LIGHT);
+        right(g,"练习毒爆与打断  ›",555,trialY+23,16,LIGHT);
         ui.add(191,trialY,384,47,() -> {
             app.guide();
             atlas.selectTrial();
         });
-        Art.tower(g,TowerType.SPORE,2,854,637,154,app.time,true);
-        Art.tower(g,TowerType.PRISM,2,1178,656,139,app.time,false);
-        Art.enemy(g,EnemyType.REGENT,1152,179,148,app.time+.26,true);
-        Art.enemy(g,EnemyType.WICK,1253,225,66,app.time,false);
-        Art.enemy(g,EnemyType.SLIME,681,710,84,app.time,false);
-        Art.enemy(g,EnemyType.SLIME,608,732,56,app.time,false);
+        app.spirits.home(g);
         left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"潮汐与熔火     2.3.0",1318,779,16,MUTE);
+        right(g,"守护灵同行     2.4.0",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -139,6 +134,7 @@ final class Menus {
     void dialog(Graphics2D g) {
         switch(app.dialog) {
             case HELP -> help(g);
+            case SPIRITS -> app.spirits.dialog(g);
             case PAUSE -> pause(g);
             case SCOUT -> FieldGuide.scout(g,app);
             case DETAIL -> FieldGuide.detail(g,app);
@@ -149,7 +145,7 @@ final class Menus {
             case REPLACE -> confirm(g,"开始新的守夜？","新游戏将覆盖未完成的战局，历史战绩会保留。",
                     "开始新游戏",app::confirmMap);
             case RESTART -> confirm(g,"重新挑战？","本关将从第一波开始，之前的布置会清空。",
-                    "重新挑战",() -> app.start(app.game.stage().id()));
+                    "重新挑战",app::restart);
             case SELL -> confirm(g,"出售这座塔？","出售后返还 "+app.game.tower(app.selected).refund()+" 枚金币。",
                     "确认出售",() -> {
                         app.dialog = Dialog.NONE;
@@ -225,13 +221,14 @@ final class Menus {
                 {"兵营","选中兵营后按 R 再点道路调兵，按 C 冲锋并治疗存活的守卫。"},
                 {"联动","按 6 选毒孢菇，按 7 选棱光花。让两塔射程重叠，光束可引爆毒层。"},
                 {"首领","看到蛾皇蓄力，按 E 或用沉默打断。若施法成功，敌群会获盾并加速。"},
+                {"守护灵","首波前按 H 选伙伴。按 V 再点地图调遣，按 G 在伙伴身边施法。"},
                 {"大地图","滚轮缩放，按住右键拖动或点击小地图移动视野，按 0 回到全图。"},
                 {"机关","指向机关查看范围。敌人进入后，点击亮起的机关或按 J、K、L。"},
                 {"存档","按 P 暂停后可保存并返回。只保留一份进度和最近一局录像。"},
                 {"星级","通关得一星。生命剩余至少 6 点得两星，达到 12 点得三星。"}
         };
         for(int i=0;i<lines.length;i++) {
-            int y=187+39*i;
+            int y=186+36*i;
             label(g,lines[i][0],304,y,19,GOLD);
             left(g,lines[i][1],412,y,17,LIGHT);
         }

@@ -2,6 +2,7 @@ package firefly.engine;
 
 import firefly.data.Branch;
 import firefly.data.Point;
+import firefly.data.SpiritType;
 import firefly.data.Talent;
 import firefly.data.TowerType;
 
@@ -30,6 +31,7 @@ public final class Tower {
     private Point rally;
     private int commandTime;
     private int commandCooldown;
+    private int blessing;
 
     Tower(int slot, TowerType type, Point center) {
         this.slot = slot;
@@ -106,6 +108,19 @@ public final class Tower {
         return commandCooldown;
     }
 
+    /** 林歌在施放时选定塔，增益按出手帧计入基础伤害，含兵营派出的守卫。 */
+    public int blessing() { return blessing; }
+
+    public double damageMultiplier() {
+        return blessing > 0 ? 1 + SpiritType.BLESSING_PERCENT / 100.0 : 1;
+    }
+
+    void bless(int ticks) { blessing = ticks; }
+
+    void tickBlessing() {
+        if (blessing > 0) blessing--;
+    }
+
     void curse(boolean active) {
         cursed = active;
     }
@@ -154,6 +169,7 @@ public final class Tower {
     void reload() {
         cooldown = 0;
         cursed = false;
+        blessing = 0;
     }
 
     boolean readyToShoot() {

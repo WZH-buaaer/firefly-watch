@@ -20,6 +20,7 @@ final class Battlefield {
     private final ForestPanel app;
     private final Controls ui;
     private final BattleCamera camera;
+    private final SpiritOverlay spirits;
     private int worldX, worldY;
     private Game game;
     private String hint;
@@ -32,6 +33,7 @@ final class Battlefield {
         this.app=app;
         this.ui=app.controls;
         this.camera=app.camera;
+        this.spirits=new SpiritOverlay(app);
     }
 
     void draw(Graphics2D g) {
@@ -40,7 +42,7 @@ final class Battlefield {
         worldX=camera.worldX(ui);
         worldY=camera.worldY(ui);
         hover=app.slotAt(worldX,worldY);
-        hint=defaultHint();
+        hint=spirits.hint(defaultHint());
         g.setPaint(grad(0,H,c(0x101F35),c(0x081726)));
         g.fillRect(0,0,W,H);
         header(g);
@@ -81,28 +83,29 @@ final class Battlefield {
     }
 
     private void header(Graphics2D g) {
-        Art.cottage(g,55,44,63);
-        label(g,game.stage().name(),98,31,24,LIGHT);
-        left(g,(app.playback!=null?"回放   ":"第 "+game.stage().id()+" 关   ")+game.difficulty().title(),99,62,15,MUTE);
-        line(g,237,22,237,67,1.5f,EDGE);
-        heart(g,274,45,17);
-        label(g,game.lives()+" / "+game.maxLives(),303,45,23,LIGHT);
-        coin(g,440,45,17);
-        label(g,""+game.coins(),469,45,26,GOLD);
+        Art.cottage(g,48,44,56);
+        label(g,game.stage().name(),84,31,22,LIGHT);
+        left(g,(app.playback!=null?"回放   ":"第 "+game.stage().id()+" 关   ")+game.difficulty().title(),85,61,14,MUTE);
+        line(g,201,22,201,67,1.5f,EDGE);
+        heart(g,233,45,15);
+        label(g,game.lives()+" / "+game.maxLives(),255,45,20,LIGHT);
+        coin(g,365,45,15);
+        label(g,""+game.coins(),388,45,21,GOLD);
         int wave=game.wave()+(game.phase()==Phase.READY?1:0);
-        label(g,"波次   "+wave+" / "+game.stage().waves(),569,34,20,LIGHT);
+        label(g,"波次   "+wave+" / "+game.stage().waves(),473,33,18,LIGHT);
         for(int i=0;i<game.stage().waves();i++) {
-            int w=169/game.stage().waves();
-            box(g,570+i*w,58,w-4,7,3,i>=wave?EDGE:(i+1==wave?GOLD:MINT),null);
+            int w=128/game.stage().waves();
+            box(g,474+i*w,57,w-3,7,3,i>=wave?EDGE:(i+1==wave?GOLD:MINT),null);
         }
-        label(g,"击退  "+game.kills(),791,30,18,MINT);
-        label(g,"得分  "+game.score(),791,59,18,LIGHT);
+        label(g,"击退  "+game.kills(),617,30,16,MINT);
+        label(g,"得分  "+game.score(),617,58,16,LIGHT);
         for(int i=0;i<game.relics().size();i++) {
             Relic item=game.relics().get(i);
-            int x=933+i*33;
-            relic(g,item,x,45,33);
-            if(ui.over(x-19,22,38,46)) hint=item.title()+"    "+item.description();
+            int x=735+(i%3)*25, y=game.relics().size()<=3?45:29+i/3*31;
+            relic(g,item,x,y,24);
+            if(ui.over(x-12,y-14,25,28)) hint=item.title()+"    "+item.description();
         }
+        hint=spirits.header(g,hint,live);
         ui.speaker(g,1092,22,app.book.sound(),app::toggleSound);
         ui.button(g,1151,22,86,44,app.speed+" 倍",false,app::cycleSpeed);
         ui.button(g,1248,22,90,44,"暂停",false,() -> app.dialog=Dialog.PAUSE);
@@ -117,6 +120,7 @@ final class Battlefield {
         m.drawImage(app.mapImage(game.stage().id()),0,0,null);
         Landscape.fireflies(m,app.time,32,game.stage().width(),game.stage().height());
         if (camera.large()) app.expedition.terrain(m);
+        spirits.ranges(m,worldX,worldY);
         if(live) {
             ui.add(MAP_X,MAP_Y,1000,690,app::clickField);
             preview(m);
@@ -126,7 +130,7 @@ final class Battlefield {
             Point p=game.stage().slots().get(i);
             int x=(int)p.x(),y=(int)p.y();
             Tower tower=game.tower(i);
-            boolean highlight=live && !app.aiming && (app.selected==i || hover==i);
+            boolean highlight=live && !app.aiming && !app.spirits.directing && (app.selected==i || hover==i);
             if(tower==null) {
                 Art.slot(m,x,y,highlight || app.blueprint!=null);
             } else {
@@ -134,6 +138,7 @@ final class Battlefield {
                     disk(m,x,y,43,alpha(GOLD,120));
                     glow(m,x,y,65,alpha(GOLD,135));
                 }
+                if(tower.blessing()>0) SpiritOverlay.blessing(m,x,y,app.time);
                 Art.tower(m,tower.type(),tower.level(),x,y-4,81,app.time,tower.flip(),tower.branch());
                 if (tower.cursed()) TacticalOverlay.curse(m,x,y);
                 box(m,x-18,y+28,36,13,6,alpha(SKY,230),null);
@@ -152,6 +157,7 @@ final class Battlefield {
             disk(m,s.x(),s.y(),r,color);
             disk(m,s.x()-1,s.y()-1,r*.51,LIGHT);
         }
+        spirits.draw(m,worldX,worldY);
         app.effects.draw(m,game.stage().width());
         if(app.aiming && ui.over(MAP_X,MAP_Y,1000,690)) {
             int x=worldX, y=worldY;
@@ -167,7 +173,7 @@ final class Battlefield {
 
     private void preview(Graphics2D g) {
         int i=app.selected==-1 ? hover : app.selected;
-        if(app.aiming || i<0) return;
+        if(app.aiming || app.spirits.directing || i<0) return;
         Point point=game.stage().slots().get(i);
         Tower tower=game.tower(i);
         TowerType type=tower==null ? app.blueprint : tower.type();
@@ -200,7 +206,7 @@ final class Battlefield {
         boolean boss=e.type().boss();
         int size=boss?86:e.type()==EnemyType.RAM?61:51;
         body(g,e,x,y,size,app.time);
-        if(!app.rallying && Math.hypot(worldX-e.x(),worldY-e.y())<size/2.0) {
+        if(!app.rallying && !app.spirits.directing && !app.aiming && Math.hypot(worldX-e.x(),worldY-e.y())<size/2.0) {
             hint=e.type().title()+"    生命 "+(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp())+
                     "    "+e.type().description()+"    "+TacticalOverlay.effects(e)+"    点击查看详情";
         }
@@ -294,7 +300,7 @@ final class Battlefield {
                 };
                 hint=t.title()+"    "+(t.magic()?"魔法":"物理")+"伤害 "+number(game.damage(t,1))+
                         "    "+(t==TowerType.CAMP?"部署距离 ":"射程 ")+number(game.range(t,1))+
-                        "    "+(t==TowerType.CAMP?"单兵":"基础")+" DPS "+dps(t,1,false)+"    "+note;
+                        "    "+(t==TowerType.CAMP?"单兵":"基础")+" DPS "+dps(t,1,null)+"    "+note;
             }
         }
     }
@@ -304,7 +310,9 @@ final class Battlefield {
         int level=tower.level();
         Art.tower(g,t,level,1097,154,85,app.time,false,tower.branch());
         label(g,tower.branch()==null?t.title():tower.branch().title(),1150,133,22,ACCENT[t.ordinal()]);
-        label(g,"等级 "+level+"     击退 "+tower.kills(),1150,173,16,MUTE);
+        boolean blessed=tower.blessing()>0;
+        String buff="林歌 +"+SpiritType.BLESSING_PERCENT+"%    "+((tower.blessing()+29)/30)+" 秒";
+        label(g,blessed?buff:"等级 "+level+"     击退 "+tower.kills(),1150,173,16,blessed?MINT:MUTE);
         ui.button(g,1282,108,40,37,"×",false,app::clearSelection);
         int next=Math.min(3,level+1);
         boolean camp=t==TowerType.CAMP;
@@ -319,10 +327,10 @@ final class Battlefield {
                 int fill=(int)Math.ceil((gap-10)*soldier.hp()/soldier.maxHp());
                 if(fill>0) box(g,x-gap/2+5,215,fill,6,3,MINT,null);
                 if(ui.over(x-gap/2,190,gap,40)) hint="守卫 "+col+"    生命 "+(int)Math.ceil(soldier.hp())+
-                    " / "+(int)soldier.maxHp()+"    伤害 "+number(game.damage(t,level))+
-                    "    警戒 "+Game.guardRange(tower.branch())+"    单兵基础 DPS "+dps(t,level,tower.cursed());
+                    " / "+(int)soldier.maxHp()+"    伤害 "+number(damage(t,level,tower))+
+                    "    警戒 "+Game.guardRange(tower.branch())+"    单兵基础 DPS "+dps(t,level,tower);
             }
-            left(g,"单兵 DPS "+dps(t,level,tower.cursed()),1057,244,16,MUTE);
+            left(g,"单兵 DPS "+dps(t,level,tower),1057,244,16,MUTE);
             right(g,guards.size()+" 人   警戒 "+Game.guardRange(tower.branch()),1319,244,16,tower.cursed()?ROSE:MUTE);
             ui.button(g,1054,268,124,40,app.rallying?"取消集结":"集结 R",app.rallying,app::rally);
             String status=tower.commandTime()>0?"冲锋中":tower.commandCooldown()>0?
@@ -334,9 +342,9 @@ final class Battlefield {
             for(int i=0;i<4;i++) {
                 int y=200+25*i;
                 left(g,names[i],1059,y,17,MUTE);
-                right(g,stat(t,level,i,tower.cursed())+(level<3?"   →   "+stat(t,next,i,tower.cursed()):""),1317,y,16,i==3?MINT:LIGHT);
+                right(g,stat(t,level,i,tower)+(level<3?"   →   "+stat(t,next,i,tower):""),1317,y,16,i==3?MINT:LIGHT);
                 if(i==3 && ui.over(1055,y-11,264,23))
-                    hint="基础 DPS 按主目标连续普攻估算，计入遗物与诅咒，不计毒伤、引爆、暴击、护甲与额外目标。";
+                    hint="基础 DPS 按主目标连续普攻估算，计入遗物、林歌与诅咒，不计毒伤、引爆、暴击、护甲与额外目标。";
             }
             String status=tower.cursed()?"受到诅咒，攻击间隔增加 50%":tower.branch()!=null?
                     Talent.of(tower.branch(),0).title()+" "+tower.rank(0)+"  /  "+Talent.of(tower.branch(),1).title()+" "+tower.rank(1)
@@ -370,16 +378,21 @@ final class Battlefield {
         return cursed?(ticks*3+1)/2:ticks;
     }
 
-    private String dps(TowerType t,int rank,boolean cursed) {
-        return String.format(java.util.Locale.ROOT,"%.1f",game.damage(t,rank)*Game.TICKS_PER_SECOND/interval(t,rank,cursed));
+    private double damage(TowerType type,int rank,Tower tower) {
+        return game.damage(type,rank)*(tower==null?1:tower.damageMultiplier());
     }
 
-    private String stat(TowerType t,int rank,int index,boolean cursed) {
+    private String dps(TowerType type,int rank,Tower tower) {
+        int ticks=interval(type,rank,tower!=null && tower.cursed());
+        return String.format(java.util.Locale.ROOT,"%.1f",damage(type,rank,tower)*Game.TICKS_PER_SECOND/ticks);
+    }
+
+    private String stat(TowerType type,int rank,int index,Tower tower) {
         return switch(index) {
-            case 0 -> number(game.damage(t,rank));
-            case 1 -> number(game.range(t,rank));
-            case 2 -> String.format(java.util.Locale.ROOT,"%.2f 秒",interval(t,rank,cursed)/30.0);
-            default -> dps(t,rank,cursed);
+            case 0 -> number(damage(type,rank,tower));
+            case 1 -> number(game.range(type,rank));
+            case 2 -> String.format(java.util.Locale.ROOT,"%.2f 秒",interval(type,rank,tower.cursed())/30.0);
+            default -> dps(type,rank,tower);
         };
     }
 
@@ -438,6 +451,12 @@ final class Battlefield {
         ui.shade(g,1114,458);
         mid(g,"选择一件林间遗物",680,247,33,LIGHT);
         mid(g,"已守住第 "+game.wave()+" 波，遗物效果持续到本局结束。",680,302,18,MUTE);
+        Spirit spirit=game.spirit();
+        if(spirit!=null && (game.wave()==2 || game.wave()==4)) {
+            SpiritType type=spirit.type();
+            mid(g,type.title()+"升至 "+spirit.level()+" 级     "+type.skill()+"    "+type.skillDescription(spirit.level()),
+                    680,619,17,SpiritPanel.hue(type));
+        }
         int index=0;
         for(Relic item:game.offers()) {
             int x=158+index*353;
@@ -466,9 +485,14 @@ final class Battlefield {
         String unlocks=app.earned.stream().sorted().map(Badge::unlock).filter(t -> !t.isEmpty())
                 .collect(Collectors.joining("    "));
         if(!unlocks.isEmpty()) mid(g,unlocks,680,512,17,GOLD);
+        if(game.spirit()!=null) {
+            Spirit spirit=game.spirit();
+            Art.spirit(g,spirit.type(),572,165,54,app.time,false,false);
+            label(g,spirit.type().title()+" "+spirit.level()+"级    击退 "+spirit.kills(),612,166,17,SpiritPanel.hue(spirit.type()));
+        }
         ui.button(g,399,554,174,53,"主菜单",false,app::returnHome);
         ui.button(g,593,554,174,53,"观看回放",false,app::replay);
         ui.button(g,787,554,174,53,win || replay ? "选择战场":"再试一次",true,
-                win || replay ? () -> app.go(Screen.MAPS) : () -> app.start(game.stage().id()));
+                win || replay ? () -> app.go(Screen.MAPS) : app::restart);
     }
 }

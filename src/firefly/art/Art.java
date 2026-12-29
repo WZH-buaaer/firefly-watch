@@ -3,6 +3,7 @@ package firefly.art;
 import firefly.data.Branch;
 import firefly.data.EnemyType;
 import firefly.data.Mechanism;
+import firefly.data.SpiritType;
 import firefly.data.Stage;
 import firefly.data.TowerType;
 import java.awt.Graphics2D;
@@ -72,6 +73,18 @@ public final class Art {
         p.stroke(0, -13, 0, 11, INK, 9);
         p.stroke(-12, -2, 12, -2, LIGHT, 6.2);
         p.stroke(0, -14, 0, 10, LIGHT, 6.2);
+    }
+
+    /** 守护灵朝右绘制。翼、尾和四肢有各自的节拍，相同姿态共享位图。 */
+    public static void spirit(Graphics2D g, SpiritType type, int x, int y, int size,
+                              double time, boolean flip, boolean moving) {
+        double cycle = time * (moving ? 9 : 4) + type.ordinal() * 2;
+        int frame = Math.floorMod((int) Math.round(cycle * Spirits.POSES / (2 * Math.PI)), Spirits.POSES);
+        int variant = moving ? Spirits.POSES + frame : frame;
+        BufferedImage image = SPRITES.computeIfAbsent(new Frame(type, variant, pixels(g, size)),
+                key -> raster(key.pixels(), p -> Spirits.draw(p, type, frame, moving)));
+        double lift = size * (moving ? .024 : .033) * Math.sin(cycle);
+        show(g, image, x, y + lift, size, flip);
     }
 
     public static void tower(Graphics2D g, TowerType type, int level, int x, int y,

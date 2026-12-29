@@ -183,9 +183,9 @@ final class FieldGuide {
             left(g,"可以升级已有的塔，或留到下一波再布阵。",700,536,17,MUTE);
         }
         ui.button(g,255,606,304,48,"返回布阵",false,() -> app.dialog=ForestPanel.Dialog.NONE);
-        if (app.scout.lanes().size()>1) {
-            mid(g,"将鼠标移到路线统计上，可单独查看该路的进攻方向。",680,679,15,MUTE);
-        }
+        String tip=app.scout.lanes().size()>1?"悬停分路统计查看单条路线。":"";
+        if(app.game.spirit()!=null) tip+="点击侦察地图可调遣"+app.game.spirit().type().title()+"，返回战场后按 Z 撤销。";
+        mid(g,tip,680,679,15,MUTE);
     }
 
     /** 选择尚未见过的敌人作为提示重点。与图鉴进度无关的首领始终优先预警。 */
@@ -309,6 +309,26 @@ final class FieldGuide {
                     TacticalOverlay.flag(m,new Point(px(scale,post.x()),px(scale,post.y())),MINT);
                 }
             }
+        }
+        var spirit=game.spirit();
+        if (spirit!=null) {
+            Controls ui=app.controls;
+            int a=px(scale,spirit.x()), b=px(scale,spirit.y());
+            Color hue=SpiritPanel.hue(spirit.type());
+            if(ui.over(MAP_LEFT,MAP_TOP,WIDTH,HEIGHT)) {
+                int u=ui.x-MAP_LEFT,v=ui.y-MAP_TOP;
+                line(m,a,b,u,v,2,alpha(LIGHT,179));
+                int r=px(scale,spirit.type().range());
+                disk(m,u,v,r,alpha(hue,53));
+                m.setStroke(new BasicStroke(1.6f));
+                m.setColor(hue);
+                m.drawOval(u-r,v-r,2*r,2*r);
+                star(m,u,v,9,4,hue);
+            }
+            disk(m,a,b,19,alpha(SKY,190));
+            Art.spirit(m,spirit.type(),a,b,35,app.time,spirit.flip(),false);
+            ui.add(MAP_LEFT,MAP_TOP,WIDTH,HEIGHT,()->app.spirits.plan(
+                    (ui.x-MAP_LEFT)*game.stage().width()/WIDTH,(ui.y-MAP_TOP)*game.stage().height()/HEIGHT));
         }
         m.dispose();
         box(g,MAP_LEFT,MAP_TOP,WIDTH,HEIGHT,12,null,EDGE);
