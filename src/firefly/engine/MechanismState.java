@@ -44,7 +44,7 @@ final class MechanismState {
 
     boolean activate() {
         if (!canActivate()) return false;
-        cooldown = kind.cooldown();
+        cooldown = game.mechanismDuration(kind);
         active = kind.duration();
         switch (kind) {
             case SLUICE -> {

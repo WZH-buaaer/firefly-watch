@@ -8,9 +8,16 @@ import java.util.List;
  */
 public record Stage(int id, String name, String description, List<Route> routes,
                     List<Point> slots, int waves, int coins, int lives,
-                    int width, int height, List<Mechanism> mechanisms) {
+                    int width, int height, List<Mechanism> mechanisms, boolean trial) {
     public static final int MAX_WIDTH = 1600;
     public static final int MAX_HEIGHT = 1104;
+
+    /** 保留常规地图的构造方式，试炼共用同一套道路、塔座和机关。 */
+    public Stage(int id, String name, String description, List<Route> routes,
+                 List<Point> slots, int waves, int coins, int lives,
+                 int width, int height, List<Mechanism> mechanisms) {
+        this(id, name, description, routes, slots, waves, coins, lives, width, height, mechanisms, false);
+    }
 
     /** 旧版地图沿用原有画布和塔座坐标，不附加机关。 */
     public Stage(int id, String name, String description, List<Route> routes,

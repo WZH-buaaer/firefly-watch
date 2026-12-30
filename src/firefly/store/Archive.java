@@ -18,8 +18,9 @@ import static java.nio.file.StandardCopyOption.*;
  */
 public final class Archive {
     private static final int MAGIC = 0x464C5931; // FLY1
-    // 旧版不识别守护灵指令，分开保存，允许两个版本各自继续。
-    private static final int VERSION = 6;
+    // 旧版无法区分常规战局和试炼，分开保存，允许两个版本各自继续。
+    private static final int VERSION = 7;
+    private static final int V6 = 6;
     private static final int V5 = 5;
     private static final int V4 = 4;
     private static final int V3 = 3;
@@ -75,7 +76,7 @@ public final class Archive {
      * 避免错误地用更早的档案覆盖进度。旧文件始终只读。
      */
     private Logbook importLegacy() {
-        for (int version = V5; version >= LEGACY; version--) {
+        for (int version = V6; version >= LEGACY; version--) {
             String base = version == LEGACY ? "watch" : "watch-v" + version;
             Path primary = file.resolveSibling(base + ".dat");
             Path spare = file.resolveSibling(base + ".bak");
@@ -85,6 +86,7 @@ public final class Archive {
                 try {
                     Logbook profile = read(candidate, version);
                     warning = switch (version) {
+                        case V6 -> "已继承 2.4 战绩、断点、录像和设置，保留原档案";
                         case V5 -> "已继承 2.3 战绩、断点、录像和设置，保留原档案";
                         case V4 -> "已继承 2.2 战绩、断点、录像和设置，保留原档案";
                         case V3 -> "已继承 2.1 战绩、断点、录像和设置，保留原档案";
@@ -153,6 +155,12 @@ public final class Archive {
             out.writeByte(book.soundVolume());
             out.writeByte(book.musicVolume());
             writeNames(out, book.discoveries());
+            // 每张地图对应一场试炼，复用战绩表中写入的地图数，星标按目标保存。
+            for (int map = 1; map <= Atlas.size(); map++) {
+                out.writeByte(book.stamps(map));
+                out.writeInt(book.trialScore(map));
+            }
+            out.writeByte(book.lantern());
             CRC32 check = new CRC32();
             check.update(bytes.toByteArray());
             out.writeLong(check.getValue());
@@ -191,6 +199,7 @@ public final class Archive {
         out.writeUTF(value.difficulty().name());
         out.writeLong(value.seed());
         out.writeInt(value.unlockMask());
+        out.writeBoolean(value.trial());
         out.writeInt(value.tick());
         out.writeUTF(value.phase().name());
         out.writeInt(value.wave());
@@ -253,8 +262,8 @@ public final class Archive {
                     book.setBest(map, mode, new Logbook.Best(in.readInt(), in.readInt()));
                 }
             }
-            Recording current = readRecording(in, legacy);
-            Recording last = readRecording(in, legacy);
+            Recording current = readRecording(in, expectedVersion);
+            Recording last = readRecording(in, expectedVersion);
             if (!legacy && current != null) {
                 book.checkpoint(current);
             }
@@ -268,6 +277,12 @@ public final class Archive {
             } else {
                 book.tutorialDone(rounds > 0 || current != null);
             }
+            if (expectedVersion > V6) {
+                for (int map = 1; map <= maps; map++) {
+                    book.setTrial(map, in.readUnsignedByte(), in.readInt());
+                }
+                if (!book.lantern(in.readUnsignedByte())) throw new IOException("灯屋外观未解锁");
+            }
             if (in.available() != 0) {
                 throw new IOException("存档包含额外数据");
             }
@@ -275,14 +290,15 @@ public final class Archive {
         }
     }
 
-    private Recording readRecording(DataInputStream in, boolean legacy) throws IOException {
+    private Recording readRecording(DataInputStream in, int version) throws IOException {
         if (!in.readBoolean()) {
             return null;
         }
         int map = in.readInt();
         Difficulty mode = Difficulty.valueOf(in.readUTF());
         long seed = in.readLong();
-        int unlockMask = legacy ? 0 : in.readInt();
+        int unlockMask = version == LEGACY ? 0 : in.readInt();
+        boolean trial = version > V6 && in.readBoolean();
         int tick = in.readInt();
         Phase phase = Phase.valueOf(in.readUTF());
         int wave = in.readInt();
@@ -300,6 +316,6 @@ public final class Archive {
                     in.readInt(), in.readInt()));
         }
         return new Recording(map, mode, seed, tick, phase, wave, lives,
-                coins, kills, score, orders, unlockMask);
+                coins, kills, score, orders, unlockMask, trial);
     }
 }

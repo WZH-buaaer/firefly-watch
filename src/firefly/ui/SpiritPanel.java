@@ -69,7 +69,8 @@ final class SpiritPanel {
         if (!recruiting()) return;
         if(!inBattle()) {
             roster=type;
-            app.go(Screen.MAPS);
+            if (app.screen==Screen.TRIALS) close();
+            else app.go(Screen.MAPS);
             return;
         }
         if (selected()==type) {

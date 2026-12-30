@@ -4,6 +4,7 @@ import firefly.art.Art;
 import firefly.data.EnemyType;
 import firefly.data.Point;
 import firefly.data.Route;
+import firefly.data.Trial;
 import firefly.data.TowerType;
 import firefly.engine.Enemy;
 import firefly.engine.Game;
@@ -34,6 +35,20 @@ final class FieldGuide {
     }
 
     /** 首遇卡、战前建议和敌人详情共用短提示，避免建议依赖某一关禁用的塔。 */
+    static String counter(ForestPanel app, EnemyType type) {
+        if (app.screen==ForestPanel.Screen.PLAY && app.game.stage().trial()) {
+            Trial trial=Trial.of(app.game.stage().id());
+            if (trial==Trial.ECLIPSE) {
+                if (type==EnemyType.REGENT) return "用霜羽鸮或极寒雪莲打断蓄力";
+                if (type==EnemyType.SHAMAN) return "让荆棘弩手同时射击治疗组";
+                if (type==EnemyType.SLIME) return "让瘴云菇在密集处传播毒素";
+            }
+            if (trial==Trial.HOOF && type==EnemyType.SHELL) return "用毒孢菇和冰晶花消耗重甲";
+            if (trial==Trial.HONEY && type==EnemyType.WICK) return "用射手快速破盾，再用炮轰击";
+        }
+        return counter(type);
+    }
+
     static String counter(EnemyType type) {
         return switch (type) {
             case SLIME -> "守卫拦在弯道，集中火力清群";
@@ -109,7 +124,9 @@ final class FieldGuide {
 
         label(g,t.title(),557,245,31,LIGHT);
         coin(g,992,246,11);
-        right(g,"+"+t.reward(),1046,245,18,GOLD);
+        boolean vault=app.screen==ForestPanel.Screen.PLAY && app.game.stage().trial()
+                && app.game.stage().id()==Trial.VAULT.map();
+        right(g,"+"+(vault?0:t.reward()),1046,245,18,GOLD);
         heart(g,902,245,9);
         right(g,"−"+t.leak(),950,245,18,ROSE);
         boolean live=e!=null;
@@ -141,7 +158,7 @@ final class FieldGuide {
         label(g,"特殊能力",330,504,18,accent);
         left(g,trait(t),435,504,18,LIGHT);
         label(g,"应对建议",330,543,18,GOLD);
-        left(g,counter(t),435,543,18,LIGHT);
+        left(g,counter(app,t),435,543,18,LIGHT);
         ui.button(g,548,602,264,48,"返回",true,app::closeDetail);
     }
 
@@ -158,10 +175,16 @@ final class FieldGuide {
         label(g,app.game.stage().name(),168,164,18,MUTE);
         right(g,"可用金币   "+app.game.coins(),1193,164,18,GOLD);
         Scout.Proposal plan=app.scout.proposal().orElse(null);
-        map(g,app,plan);
+        boolean save=plan!=null && app.game.stage().trial() && !app.trialGoal().recommendBuild(plan.type().cost());
+        map(g,app,save?null:plan);
         forecast(g,app);
 
-        if (plan!=null) {
+        if (save) {
+            boolean honey=app.game.stage().id()==Trial.HONEY.map();
+            label(g,honey?"建塔次数已到目标上限":"留意结算时的金币余额",700,493,20,GOLD);
+            left(g,honey?"优先升级已有的塔。出售不会返还建造次数。":
+                    "建议留够 300 金币，也可以回到战场手动建塔。",700,536,17,MUTE);
+        } else if (plan!=null) {
             box(g,680,451,513,125,14,DEEP,EDGE);
             label(g,"推荐建造   "+plan.type().title(),701,478,20,GOLD);
             coin(g,1117,478,10);
@@ -237,7 +260,7 @@ final class FieldGuide {
         label(g,prefix+"    "+focus.title(),680,y,18,GOLD);
         left(g,focus==EnemyType.BOSS?"每只兽王最多召唤四只影灵":focus.description(),881,y,16,LIGHT);
         label(g,"应对建议",680,y+37,17,MINT);
-        left(g,counter(focus),781,y+37,17,LIGHT);
+        left(g,counter(app,focus),781,y+37,17,LIGHT);
     }
 
     private static void map(Graphics2D g, ForestPanel app, Scout.Proposal plan) {

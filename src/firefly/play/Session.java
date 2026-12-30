@@ -12,13 +12,14 @@ import java.util.List;
 public final class Session {
     private Game game;
     private final List<Order> history = new ArrayList<>();
+    private int trialCount;
 
     public Session(Stage stage, Difficulty difficulty, long seed) {
-        this(stage, difficulty, seed, 0);
+        this(stage, difficulty, seed, stage.trial() ? 15 : 0);
     }
 
     public Session(Stage stage, Difficulty difficulty, long seed, int mask) {
-        this.game = new Game(stage, difficulty, seed, new Loadout(stage.id(), mask));
+        this.game = new Game(stage, difficulty, seed, new Loadout(stage.id(), mask, stage.trial()));
     }
 
     public Session(Recording saved) {
@@ -27,6 +28,11 @@ public final class Session {
         }
         this.game = new Playback(saved).fastForward();
         history.addAll(saved.orders());
+        trialCount = TrialGoal.count(saved);
+    }
+
+    public TrialGoal trialGoal() {
+        return TrialGoal.live(game, trialCount);
     }
 
     public Game game() {
@@ -45,6 +51,7 @@ public final class Session {
             return false;
         }
         history.add(order);
+        if (TrialGoal.tracks(game, order)) trialCount++;
         return true;
     }
 
@@ -66,7 +73,8 @@ public final class Session {
     public boolean undo() {
         if (!canUndo()) return false;
         Game restored = Playback.beforeLastOrder(snapshot(), game.stage());
-        history.remove(history.size() - 1);
+        Order removed = history.remove(history.size() - 1);
+        if (TrialGoal.tracks(game, removed)) trialCount--;
         game = restored;
         return true;
     }
@@ -74,6 +82,6 @@ public final class Session {
     public Recording snapshot() {
         return new Recording(game.stage().id(), game.difficulty(), game.seed(),
                 game.tick(), game.phase(), game.wave(), game.lives(),
-                game.coins(), game.kills(), game.score(), history, game.loadout().mask());
+                game.coins(), game.kills(), game.score(), history, game.loadout().mask(), game.stage().trial());
     }
 }

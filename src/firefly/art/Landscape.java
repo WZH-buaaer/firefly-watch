@@ -34,7 +34,7 @@ final class Landscape {
         }
     }
 
-    BufferedImage image() {
+    BufferedImage image(Lantern house) {
         BufferedImage picture = new BufferedImage(stage.width(), stage.height(), BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics = picture.createGraphics();
         Brush p = new Brush(graphics);
@@ -65,8 +65,10 @@ final class Landscape {
             Point origin = route.at(0);
             lamp(p, 23, (int) origin.y() - 39);
         }
-        p.glow(end.x(), end.y() - 7, 100, 0xFFB843, 141);
-        Art.cottage(p.g, (int) end.x(), (int) end.y() - 16, 136);
+        p.glow(end.x(), end.y() - 7, 100, house.light, 141);
+        p.push((int) end.x(), (int) end.y() - 16, 136.0 / 256);
+        house.draw(p);
+        p.pop();
         if (stage.id() <= 5) lights(p);
         p.dispose();
         return picture;

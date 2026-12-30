@@ -65,6 +65,7 @@ final class Battlefield {
         if(app.selected>=0) return game.tower(app.selected)==null
                 ? "已选中空位    移到右侧植物上可预览射程，点击或按数字键建造。"
                 : "已选中防御塔    按 U 升级，点击目标模式更改攻击顺序。右键取消选择。";
+        if (game.stage().trial()) return app.trials.hint();
         if (camera.large()) {
             if (camera.zoomed()) return "右键拖动或点击小地图定位，按 0 看全图。机关亮起时点按或用 J / K / L 启动。";
             return game.phase()==Phase.READY?"滚轮放大地图，右键拖动。移到机关上查看范围，按 Tab 侦察各路敌情。":
@@ -83,9 +84,12 @@ final class Battlefield {
     }
 
     private void header(Graphics2D g) {
-        Art.cottage(g,48,44,56);
-        label(g,game.stage().name(),84,31,22,LIGHT);
-        left(g,(app.playback!=null?"回放   ":"第 "+game.stage().id()+" 关   ")+game.difficulty().title(),85,61,14,MUTE);
+        if (game.stage().trial()) app.trials.header(g);
+        else {
+            Art.cottage(g,48,44,56,app.book.lantern());
+            label(g,game.stage().name(),84,31,22,LIGHT);
+            left(g,(app.playback!=null?"回放   ":"第 "+game.stage().id()+" 关   ")+game.difficulty().title(),85,61,14,MUTE);
+        }
         line(g,201,22,201,67,1.5f,EDGE);
         heart(g,233,45,15);
         label(g,game.lives()+" / "+game.maxLives(),255,45,20,LIGHT);
@@ -247,7 +251,8 @@ final class Battlefield {
             if (camera.zoomed()) app.expedition.overview(g,true);
             else app.lessons.ready(g,forecast);
         } else {
-            label(g,"主动技能",1055,529,18,LIGHT);
+            if (game.stage().trial()) app.trials.track(g);
+            else label(g,"主动技能",1055,529,18,LIGHT);
             for(Skill s:Skill.values()) skill(g,s);
             if(app.lessons.card(g)) return;
             if(camera.zoomed()) {
@@ -412,16 +417,19 @@ final class Battlefield {
         if(wait>0) {
             box(g,x+7,623,116-116*wait/game.duration(skill),3,1,color,null);
         }
-        if (!nova && game.enemies().stream().anyMatch(Enemy::charging)) {
+        boolean silent=game.stage().trial() && game.stage().id()==Trial.ECLIPSE.map() && app.trialGoal().met();
+        if (silent) {
+            if(hot) hint="双月蚀日    施放 Q 或 E 会失去本局第三颗星。可以用守护灵或极寒雪莲打断。";
+        } else if (!nova && game.enemies().stream().anyMatch(Enemy::charging)) {
             box(g,x-1,553,132,76,12,null,wait>0?ROSE:GOLD);
         }
-        if(hot) hint=skill.title()+"    "+skill.description()+"    冷却 "+number(game.duration(skill)/30.0)+" 秒";
+        if(hot && !silent) hint=skill.title()+"    "+skill.description()+"    冷却 "+number(game.duration(skill)/30.0)+" 秒";
         if(live) ui.add(x,554,130,74,() -> app.useSkill(skill));
     }
 
     private void previewWave(Graphics2D g) {
         int next=game.wave()+1;
-        int key=game.stage().id()*100+next;
+        int key=game.stage().id()*100+next+(game.stage().trial()?10000:0);
         if(forecastKey!=key) {
             forecastKey=key;
             forecast=new LinkedHashMap<>();
@@ -471,6 +479,10 @@ final class Battlefield {
     }
 
     private void finish(Graphics2D g) {
+        if (game.stage().trial()) {
+            app.trials.finish(g);
+            return;
+        }
         ui.shade(g,666,512);
         boolean win=game.phase()==Phase.WON;
         boolean replay=app.playback!=null;

@@ -26,8 +26,8 @@ import static firefly.play.Order.Op;
 @SuppressWarnings("serial") // Swing 面板不参与档案序列化，存档只记录命令。
 public final class ForestPanel extends JPanel implements AutoCloseable {
     private static final long serialVersionUID = 1L;
-    enum Screen { HOME, MAPS, GUIDE, LOG, PLAY }
-    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE, TRAIN, SETTINGS, DETAIL, CATALOG, SPIRITS }
+    enum Screen { HOME, MAPS, TRIALS, GUIDE, LOG, PLAY }
+    enum Dialog { NONE, PAUSE, HELP, REPLACE, RESTART, SELL, SCOUT, SPECIALIZE, TRAIN, SETTINGS, DETAIL, CATALOG, SPIRITS, GOALS }
 
     Dialog detailReturn = Dialog.NONE;
     Branch catalog;
@@ -40,7 +40,8 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     final SpiritPanel spirits = new SpiritPanel(this);
     final Expedition expedition = new Expedition(this);
     final EclipseTrial trial = new EclipseTrial(this);
-    final Landscape scene = new Landscape();
+    final StarTrials trials = new StarTrials(this);
+    Landscape scene;
     final Logbook book;
     final Effects effects = new Effects();
     private final Chimes audio = new Chimes();
@@ -56,6 +57,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     private String message = "";
     private double messageUntil;
     private int requestedMap;
+    private boolean requestedTrial;
     private Session session;
     private Screen guideReturn = Screen.HOME;
     Screen screen = Screen.HOME;
@@ -75,6 +77,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     public ForestPanel(Path saves) {
         archive = new Archive(saves);
         book = archive.load();
+        scene = new Landscape(book.lantern());
         musicEnabled = book.music();
         score.volume(book.musicVolume());
         audio.volume(book.soundVolume());
@@ -167,9 +170,21 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
 
     BufferedImage mapImage(int id) {
         if (fields[id-1] == null) {
-            fields[id-1] = Art.field(Atlas.stage(id));
+            fields[id-1] = Art.field(Atlas.stage(id),book.lantern());
         }
         return fields[id-1];
+    }
+
+    void equip(int id) {
+        if (book.lantern()==id) return;
+        if (!book.lantern(id)) {
+            notice("收集 "+TrialGoal.threshold(id)+" 颗试炼星即可点亮"+Art.lanternName(id));
+            return;
+        }
+        java.util.Arrays.fill(fields,null);
+        scene = new Landscape(id);
+        cue(Cue.BUILD);
+        if (writeBook()) notice("已换上"+Art.lanternName(id)+"，所有地图生效");
     }
 
     void go(Screen destination) {
@@ -194,28 +209,38 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     }
 
     void requestMap(int id) {
+        request(id,false);
+    }
+
+    void request(int id,boolean starTrial) {
         requestedMap = id;
+        requestedTrial = starTrial;
         if (book.current() != null) {
             dialog = Dialog.REPLACE;
         } else {
-            start(id);
+            confirmMap();
         }
     }
 
     void confirmMap() {
-        start(requestedMap);
+        start(requestedMap,spirits.roster,requestedTrial);
     }
 
     void start(int id) {
-        start(id,spirits.roster);
+        start(id,spirits.roster,false);
     }
 
     void restart() {
-        start(game.stage().id(),game.spirit()==null?null:game.spirit().type());
+        start(game.stage().id(),game.spirit()==null?null:game.spirit().type(),game.stage().trial());
     }
 
-    private void start(int id,SpiritType type) {
-        attach(new Session(Atlas.stage(id),difficulty,ThreadLocalRandom.current().nextLong(),book.unlockMask()));
+    private void start(int id,SpiritType type,boolean starTrial) {
+        if (starTrial) {
+            Trial mission=Trial.of(id);
+            attach(new Session(mission.stage(),Difficulty.NORMAL,mission.seed()));
+        } else {
+            attach(new Session(Atlas.stage(id),difficulty,ThreadLocalRandom.current().nextLong(),book.unlockMask()));
+        }
         if (type!=null) order(Op.SPIRIT,type.ordinal(),0);
         checkpoint();
     }
@@ -223,9 +248,13 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     void attach(Session next) {
         session = next;
         game = session.game();
-        difficulty = game.difficulty();
+        if (!game.stage().trial()) difficulty = game.difficulty();
         playback = null;
         resetBattle();
+    }
+
+    TrialGoal trialGoal() {
+        return playback==null ? session.trialGoal() : playback.trialGoal();
     }
 
     void resume() {
@@ -253,6 +282,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
     private void resetBattle() {
         go(Screen.PLAY);
         camera.reset(game.stage());
+        if(game.stage().trial()) trials.select(game.stage().id());
         speed = 1;
         lessons.reset();
         earned = Set.of();
@@ -392,6 +422,7 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         aiming = false;
         if (ended()) {
             clearSelection();
+            if(game.stage().trial()) trials.beforeFinish();
             earned = book.finish(session.snapshot());
             cue(game.phase()==Phase.WON ? Cue.CLEAR : Cue.LEAK);
             writeBook();
@@ -679,6 +710,10 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
             return;
         }
         if (dialog != Dialog.NONE) {
+            if (dialog==Dialog.GOALS && key==KeyEvent.VK_T) {
+                dialog=Dialog.NONE;
+                return;
+            }
             if (dialog==Dialog.SPIRITS) {
                 spirits.key(key);
                 return;
@@ -698,6 +733,15 @@ public final class ForestPanel extends JPanel implements AutoCloseable {
         }
         if (screen==Screen.GUIDE && menus.inTrial()) {
             trial.handleKey(key);
+            return;
+        }
+        if (screen==Screen.TRIALS) {
+            trials.key(key);
+            return;
+        }
+        if (key==KeyEvent.VK_T) {
+            if (screen==Screen.HOME || screen==Screen.MAPS) go(Screen.TRIALS);
+            else if (screen==Screen.PLAY && game.stage().trial()) trials.inspect();
             return;
         }
         if (key==KeyEvent.VK_H && (screen==Screen.HOME || screen==Screen.MAPS || screen==Screen.PLAY)) {

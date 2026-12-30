@@ -77,7 +77,7 @@ public final class Scout {
         List<Point> slots = game.stage().slots();
         for (int slot = 0; slot < slots.size(); slot++) {
             if (game.tower(slot) != null) continue;
-            for (TowerType type : Loadout.towers(game.stage().id())) {
+            for (TowerType type : game.loadout().roster()) {
                 if (type.cost() > game.coins()) continue;
                 Proposal current = evaluate(slot,type,weights);
                 if (current.value() > 0 && (best == null || current.value() > best.value())) {

@@ -55,7 +55,7 @@ public enum Badge {
     }
 
     public boolean earned(Recording recording) {
-        return recording.finished() && condition.test(recording);
+        return !recording.trial() && recording.finished() && condition.test(recording);
     }
 
     // 扩充关卡可带的塔后仍按四种计数，重复建造同类塔不增加进度。

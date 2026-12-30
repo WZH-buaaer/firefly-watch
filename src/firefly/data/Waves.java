@@ -21,6 +21,7 @@ public final class Waves {
         if (wave < 1 || wave > stage.waves()) {
             throw new IllegalArgumentException("波次超出关卡范围 " + wave);
         }
+        if (stage.trial()) return TrialWaves.plan(stage, wave);
         double factor = health(stage.id(), wave) * difficulty.healthFactor();
         Timeline timeline = new Timeline(stage.routes().size(), factor);
         switch (stage.id()) {
@@ -456,7 +457,7 @@ public final class Waves {
     }
 
     /** 把分组编队展开成事件列表，按时间稳定排序以固定同帧敌人的编号。 */
-    private static final class Timeline {
+    static final class Timeline {
         private final List<Spawn> spawns = new ArrayList<>();
         private final int routes;
         private final double factor;
@@ -474,7 +475,7 @@ public final class Waves {
             add(1, start, gap, repeat, pattern);
         }
 
-        private void add(int route, int start, int gap, int repeat, EnemyType... pattern) {
+        void add(int route, int start, int gap, int repeat, EnemyType... pattern) {
             if (route >= routes || gap < 1 || repeat < 1 || pattern.length == 0) {
                 throw new IllegalArgumentException("出怪编队参数错误");
             }

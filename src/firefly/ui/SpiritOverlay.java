@@ -37,7 +37,7 @@ final class SpiritOverlay {
                 mid(g,"首波前免费出战",1000,58,15,MUTE);
                 if(hot) hint="按 H 选择伙伴，首波前可改选或撤回。也可直接迎敌，独自守夜。";
             } else {
-                Art.cottage(g,841,44,55);
+                Art.cottage(g,841,44,55,app.book.lantern());
                 mid(g,"独自守夜",966,33,18,LIGHT);
                 mid(g,"守护灵图鉴    H",966,58,15,MUTE);
             }

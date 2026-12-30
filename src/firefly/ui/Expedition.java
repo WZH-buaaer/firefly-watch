@@ -122,7 +122,7 @@ final class Expedition {
                 if(!active) disk(g,x,y,37,alpha(SKY,137));
                 g.setStroke(new BasicStroke(5));
                 g.setColor(hue);
-                g.drawArc(x-41,y-41,82,82,90,-360+360*wait/kind.cooldown());
+                g.drawArc(x-41,y-41,82,82,90,-360+360*wait/game.mechanismDuration(kind));
             }
             int keyX=x-27, keyY=y+26;
             disk(g,keyX,keyY,16,SKY);
@@ -148,10 +148,10 @@ final class Expedition {
             Art.mechanism(g,kind,x+16,801,27,app.time,active);
             String status=active?"运行中":wait>0?seconds(wait)+" 秒":kind.title();
             mid(g,(char)('J'+i)+"  "+status,x+70,801,15,available?INK:wait>0&&!active?MUTE:hue);
-            if(wait>0) box(g,x+7,813,101-101*wait/kind.cooldown(),2,1,hue,null);
+            if(wait>0) box(g,x+7,813,101-101*wait/game.mechanismDuration(kind),2,1,hue,null);
             int index=i;
             if (app.playback==null) ui.add(x,BAR,TAB-6,TAB_HEIGHT,() -> use(index));
-            if(hot==i) hint=kind.title()+"    "+kind.description()+"    冷却 "+seconds(kind.cooldown())+" 秒";
+            if(hot==i) hint=kind.title()+"    "+kind.description()+"    冷却 "+seconds(game.mechanismDuration(kind))+" 秒";
         }
         ui.button(g,385,BAR,34,27,"−",false,camera.zoomed()?() -> camera.step(-1):null);
         ui.button(g,424,BAR,91,27,camera.zoomed()?"全图  0":"全图",false,camera::home);

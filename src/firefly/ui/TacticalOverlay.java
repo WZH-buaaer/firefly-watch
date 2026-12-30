@@ -98,9 +98,17 @@ final class TacticalOverlay {
 
     /** 位置在日环上方的留白区。倒计时直接读取战斗帧，暂停、回放与三倍速一致。 */
     static void regent(Graphics2D g, Game game, boolean replay, double time) {
-        if (game.stage().id()<5) return;
-        for(Enemy e:game.enemies()) {
-            if(e.type()!=EnemyType.REGENT) continue;
+        if (game.stage().id()<5 && !game.stage().trial()) return;
+        // 双蛾皇同场时，优先提示蓄力最接近完成的那一只。
+        Enemy e=null;
+        int count=0;
+        for(Enemy candidate:game.enemies()) {
+            if(candidate.type()!=EnemyType.REGENT) continue;
+            count++;
+            if(e==null || (candidate.charging() && (!e.charging() || candidate.chargeTicks()<e.chargeTicks())))
+                e=candidate;
+        }
+        if(e!=null) {
             boolean charge=e.charging();
             boolean ready=game.cooldown(Skill.FREEZE)==0;
             Color edge=charge ? GOLD : c(0xC7A6F4);
@@ -108,7 +116,8 @@ final class TacticalOverlay {
             box(g,263,12,474,71,16,alpha(SKY,236),alpha(edge,charge?(int)(201+54*Math.cos(time*10)):164));
             Art.enemy(g,e.type(),302,47,62,time,false);
             label(g,e.type().title(),345,32,18,edge);
-            left(g,"阶段 "+e.phaseNumber(),438,32,14,MUTE);
+            String lane=count>1 ? "    "+(char)('A'+e.lane())+" 路  ·  共 "+count+" 只" : "";
+            left(g,"阶段 "+e.phaseNumber()+lane,438,32,14,MUTE);
             right(g,(int)Math.ceil(e.hp())+" / "+(int)Math.ceil(e.maxHp()),718,32,15,LIGHT);
             box(g,345,48,372,6,3,DEEP,null);
             box(g,345,48,(int)Math.ceil(372*e.hp()/e.maxHp()),6,3,edge,null);
@@ -126,10 +135,11 @@ final class TacticalOverlay {
                 boolean canSilence=owl!=null && owl.type()==SpiritType.FROST && game.canInvokeSpirit()
                         && Math.hypot(owl.x()-e.x(),owl.y()-e.y())<=owl.type().radius();
                 note="蚀日蓄力   "+tenths/10+"."+tenths%10+" 秒    "+
-                        (replay?"冻结或沉默可打断":canSilence?"按 G 释放霜寂打断！":ready?"按 E 打断！":"霜之息冷却中，可用沉默打断");
+                        (replay?"冻结或沉默可打断":canSilence?"按 G 释放霜寂打断！":
+                                game.stage().trial() && game.stage().id()==5?"可用塔或守护灵打断":
+                                ready?"按 E 打断！":"霜之息冷却中，可用沉默打断");
             }
             left(g,note,345,68,15,charge?GOLD:e.empowered()?ROSE:LIGHT);
-            return;
         }
     }
 

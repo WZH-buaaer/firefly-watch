@@ -51,7 +51,7 @@ final class FirstWatch {
             }
             if(modified) app.writeBook();
         }
-        if(old==Phase.ACTIVE && app.game.wave()==1 && app.game.phase()!=Phase.ACTIVE && !app.book.tutorialDone())
+        if(!app.game.stage().trial() && old==Phase.ACTIVE && app.game.wave()==1 && app.game.phase()!=Phase.ACTIVE && !app.book.tutorialDone())
             app.book.tutorialDone(true);
     }
 
@@ -83,7 +83,7 @@ final class FirstWatch {
         Art.enemy(g,type,1084,698,53,app.time,true);
         label(g,"初遇   "+type.title(),1120,687,18,accent);
         left(g,type==EnemyType.REGENT?"首领  ·  飞行":type.flying()?"飞行  ·  越过拦截":type==EnemyType.BOSS?"首领  ·  可召唤":"地面  ·  可拦截",1120,713,14,MUTE);
-        mid(g,FieldGuide.counter(type),1188,739,15,LIGHT);
+        mid(g,FieldGuide.counter(app,type),1188,739,15,LIGHT);
         box(g,1063,758,(int)(250*left/SHOW_SECONDS),3,1,accent,null);
         ui.add(1049,665,278,104,() -> {
             Enemy seen=app.game.enemies().stream().filter(e->e.type()==type).findFirst().orElse(null);
@@ -96,7 +96,7 @@ final class FirstWatch {
     }
 
     boolean teaching() {
-        return app.playback==null && !app.book.tutorialDone() && app.game.wave()==0;
+        return !app.game.stage().trial() && app.playback==null && !app.book.tutorialDone() && app.game.wave()==0;
     }
 
     private void outline(Graphics2D g,int x,int y,int w,int h) {
@@ -106,6 +106,10 @@ final class FirstWatch {
     /** 教学只观察现有操作。两种下塔顺序、侦察推荐、快捷键、撤销都会推导出正确下一步。 */
     void ready(Graphics2D g,Map<EnemyType,Integer> forecast) {
         Controls ui=app.controls;
+        if (app.game.stage().trial()) {
+            app.trials.ready(g);
+            return;
+        }
         boolean teach=teaching();
         boolean garden=app.game.stage().id()==5;
         label(g,teach?"初次守夜":"战前情报",1054,527,18,LIGHT);

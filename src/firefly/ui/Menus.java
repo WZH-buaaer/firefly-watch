@@ -31,6 +31,7 @@ final class Menus {
         switch (app.screen) {
             case HOME -> home(g);
             case MAPS -> maps(g);
+            case TRIALS -> app.trials.draw(g);
             case LOG -> log(g);
             case GUIDE -> guide(g);
             default -> throw new IllegalStateException();
@@ -51,7 +52,7 @@ final class Menus {
         star(g,534,top+36,12,4,INK);
         if(saved) {
             var r = app.book.current();
-            mid(g,Atlas.stage(r.map()).name()+"    "+r.difficulty().title()+"    已进入 "+r.wave()+" 波",
+            mid(g,r.stage().name()+"    "+(r.trial()?"试炼":r.difficulty().title())+"    "+(r.wave()==0?"备战中":"第 "+r.wave()+" 波"),
                     383,top+102,17,MUTE);
             ui.button(g,191,top+132,384,56,"开始新游戏",false,() -> app.go(Screen.MAPS));
             top+=126;
@@ -59,18 +60,18 @@ final class Menus {
         ui.button(g,191,top+84,184,56,"森林图鉴",false,app::guide);
         ui.button(g,391,top+84,184,56,"守夜记录",false,() -> app.go(Screen.LOG));
         int trialY=top+158;
-        boolean hot=ui.over(191,trialY,384,47);
-        box(g,191,trialY,384,47,15,hot?PANEL:alpha(DEEP,228),hot?GOLD:c(0x977C56));
-        Art.enemy(g,EnemyType.REGENT,229,trialY+23,51,app.time,false);
-        label(g,"蚀日演练",265,trialY+23,19,GOLD);
-        right(g,"练习毒爆与打断  ›",555,trialY+23,16,LIGHT);
-        ui.add(191,trialY,384,47,() -> {
+        boolean hot=ui.over(191,trialY,186,52);
+        box(g,191,trialY,186,52,15,hot?PANEL:alpha(DEEP,228),hot?GOLD:c(0x977C56));
+        Art.enemy(g,EnemyType.REGENT,225,trialY+26,48,app.time,false);
+        label(g,"蚀日演练",260,trialY+26,20,hot?GOLD:LIGHT);
+        app.trials.link(g,391,trialY,184,52);
+        ui.add(191,trialY,186,52,() -> {
             app.guide();
             atlas.selectTrial();
         });
         app.spirits.home(g);
-        left(g,"按下  Enter  选择地图",42,779,16,MUTE);
-        right(g,"守护灵同行     2.4.0",1318,779,16,MUTE);
+        left(g,"Enter  选择地图       T  星灯试炼",42,779,16,MUTE);
+        right(g,"星灯试炼     2.5.0",1318,779,16,MUTE);
     }
 
     private void heading(Graphics2D g,String title,Runnable back) {
@@ -83,6 +84,7 @@ final class Menus {
 
     private void maps(Graphics2D g) {
         heading(g,"选择战场",() -> app.go(Screen.HOME));
+        app.trials.link(g,1040,46,181,49);
         atlas.maps(g);
     }
 
@@ -90,7 +92,7 @@ final class Menus {
         heading(g,"守夜记录",() -> app.go(Screen.HOME));
         Logbook b=app.book;
         box(g,60,139,1240,103,22,DEEP,EDGE);
-        String[] captions = {"完成对局","守护成功","累计击退","已获勋章"};
+        String[] captions = {"常规对局","常规胜利","常规击退","已获勋章"};
         String[] values = {""+b.rounds(),""+b.victories(),""+b.kills(),b.badges().size()+" / 6"};
         for(int i=0;i<4;i++) {
             int x=212+i*310;
@@ -98,6 +100,7 @@ final class Menus {
             mid(g,captions[i],x,213,17,MUTE);
         }
         label(g,"守林勋章",63,295,25,LIGHT);
+        app.trials.link(g,1090,267,201,46);
         for(Badge badge:Badge.values()) {
             int i=badge.ordinal(), x=60+i%3*420, y=330+i/3*124;
             boolean lit=b.badges().contains(badge);
@@ -116,7 +119,7 @@ final class Menus {
         if(last==null) {
             mid(g,"首次完成一局后，这里会保留该局录像。",680,713,20,MUTE);
         } else {
-            label(g,Atlas.stage(last.map()).name()+"    "+last.difficulty().title(),94,713,23,LIGHT);
+            label(g,last.stage().name()+"    "+(last.trial()?"试炼":last.difficulty().title()),94,713,23,LIGHT);
             boolean win=last.phase()==Phase.WON;
             mid(g,win?"胜利":"失守",364,713,22,win?MINT:ROSE);
             stars(g,493,713,17,last.stars());
@@ -134,6 +137,7 @@ final class Menus {
     void dialog(Graphics2D g) {
         switch(app.dialog) {
             case HELP -> help(g);
+            case GOALS -> app.trials.goals(g);
             case SPIRITS -> app.spirits.dialog(g);
             case PAUSE -> pause(g);
             case SCOUT -> FieldGuide.scout(g,app);
@@ -142,7 +146,8 @@ final class Menus {
             case TRAIN -> TrainingPanel.draw(g,app);
             case CATALOG -> TrainingPanel.catalog(g,app);
             case SPECIALIZE -> specialize(g);
-            case REPLACE -> confirm(g,"开始新的守夜？","新游戏将覆盖未完成的战局，历史战绩会保留。",
+            case REPLACE -> confirm(g,app.screen==Screen.TRIALS?"开始星灯试炼？":"开始新的守夜？",
+                    "将覆盖「"+app.book.current().stage().name()+"」的断点，保留历史成绩。",
                     "开始新游戏",app::confirmMap);
             case RESTART -> confirm(g,"重新挑战？","本关将从第一波开始，之前的布置会清空。",
                     "重新挑战",app::restart);
@@ -200,7 +205,7 @@ final class Menus {
         ui.shade(g,494,548);
         ui.button(g,504,615,352,47,"声音与引导设置",false,app.settings::open);
         mid(g,replay?"回放已暂停":"守夜暂停",680,229,33,LIGHT);
-        mid(g,app.game.stage().name()+"     "+app.game.difficulty().title()+"     "+clock(app.game.tick()),
+        mid(g,app.game.stage().name()+"     "+(app.game.stage().trial()?"星灯试炼":app.game.difficulty().title())+"     "+clock(app.game.tick()),
                 680,282,18,MUTE);
         ui.button(g,504,327,352,54,replay?"继续回放":"继续游戏",true,() -> app.dialog=Dialog.NONE);
         ui.button(g,504,399,352,54,"森林图鉴",false,app::guide);
@@ -225,10 +230,11 @@ final class Menus {
                 {"大地图","滚轮缩放，按住右键拖动或点击小地图移动视野，按 0 回到全图。"},
                 {"机关","指向机关查看范围。敌人进入后，点击亮起的机关或按 J、K、L。"},
                 {"存档","按 P 暂停后可保存并返回。只保留一份进度和最近一局录像。"},
-                {"星级","通关得一星。生命剩余至少 6 点得两星，达到 12 点得三星。"}
+                {"星级","常规关卡通关得一星。生命剩余至少 6 点得两星，达到 12 点得三星。"},
+                {"试炼","主菜单按 T 进入。通关、无伤和特殊目标可分次达成，收集星星换灯屋。"}
         };
         for(int i=0;i<lines.length;i++) {
-            int y=186+36*i;
+            int y=182+34*i;
             label(g,lines[i][0],304,y,19,GOLD);
             left(g,lines[i][1],412,y,17,LIGHT);
         }

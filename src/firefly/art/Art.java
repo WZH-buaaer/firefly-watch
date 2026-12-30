@@ -20,11 +20,15 @@ public final class Art {
 
     // 逻辑宽度为 100，四周多留少量空间给描边与光晕。
     private record Frame(Enum<?> type, int variant, int pixels) { }
-    private enum Actor { SENTINEL, SHIELD, HUNTER }
+    private enum Actor { SENTINEL, SHIELD, HUNTER, LANTERN, SEAL }
     private static final ConcurrentHashMap<Frame, BufferedImage> SPRITES = new ConcurrentHashMap<>();
 
     public static BufferedImage field(Stage stage) {
-        return new Landscape(stage).image();
+        return field(stage, 0);
+    }
+
+    public static BufferedImage field(Stage stage, int lantern) {
+        return new Landscape(stage).image(Lantern.of(lantern));
     }
 
     public static void tree(Graphics2D g, int x, int y, double size) {
@@ -35,10 +39,43 @@ public final class Art {
     }
 
     public static void cottage(Graphics2D g, int x, int y, double size) {
+        cottage(g, x, y, size, 0);
+    }
+
+    public static void cottage(Graphics2D g, int x, int y, double size, int lantern) {
+        Lantern house = Lantern.of(lantern);
         Brush p = new Brush(g);
         p.push(x, y, size / 256);
-        Beacon.draw(p);
+        house.draw(p);
         p.dispose();
+    }
+
+    public static String lanternName(int id) {
+        return Lantern.of(id).title;
+    }
+
+    /** 展柜中的灯屋沿用地图的造型。只移动整座微缩景观，光点在外层闪烁。 */
+    public static void lantern(Graphics2D g, int id, int cx, int cy, int size, double time) {
+        Lantern house = Lantern.of(id);
+        BufferedImage image = SPRITES.computeIfAbsent(new Frame(Actor.LANTERN, id, pixels(g, size)),
+                key -> raster(key.pixels(), p -> {
+                    p.push(0, 0, 85.0 / 256);
+                    house.draw(p);
+                    p.pop();
+                }));
+        double phase = time * 2.1 + id;
+        show(g, image, cx, cy + size * .021 * Math.sin(phase), size, false);
+        Brush p = new Brush(g);
+        p.push(cx, cy, size / 100.0);
+        p.star(-36, -22, 3 + 1.5 * Math.cos(phase * 1.7), house.light);
+        p.star(34, -29, 2.7 + 1.2 * Math.sin(phase * 1.3), LIGHT);
+        p.dispose();
+    }
+
+    public static void trialSeal(Graphics2D g, int map, int cx, int cy, int size) {
+        BufferedImage image = SPRITES.computeIfAbsent(new Frame(Actor.SEAL, map, pixels(g, size)),
+                key -> raster(key.pixels(), p -> TrialSeal.draw(p, map)));
+        show(g, image, cx, cy, size, false);
     }
 
     public static void slot(Graphics2D g, int x, int y, boolean highlight) {

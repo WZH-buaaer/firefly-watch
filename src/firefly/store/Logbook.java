@@ -5,6 +5,7 @@ import firefly.data.Atlas;
 import firefly.data.EnemyType;
 import firefly.engine.Phase;
 import firefly.play.Recording;
+import firefly.play.TrialGoal;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -12,6 +13,9 @@ import java.util.Set;
 public final class Logbook {
     private static final int MAPS = Atlas.size();
     private final Best[][] records = new Best[MAPS][Difficulty.values().length];
+    private final int[] stamps = new int[MAPS];
+    private final int[] trialScores = new int[MAPS];
+    private int lantern;
     private final EnumSet<Badge> badges = EnumSet.noneOf(Badge.class);
     private final EnumSet<EnemyType> discoveries = EnumSet.noneOf(EnemyType.class);
     private Recording current;
@@ -44,6 +48,24 @@ public final class Logbook {
         return records[map - 1][difficulty.ordinal()];
     }
 
+    public int stamps(int map) { return stamps[map - 1]; }
+    public int trialScore(int map) { return trialScores[map - 1]; }
+
+    public int totalStars() {
+        int stars = 0;
+        for (int mask : stamps) stars += Integer.bitCount(mask);
+        return stars;
+    }
+
+    public int lantern() { return lantern; }
+
+    /** 外观可随时切换，只由累计的试炼星数解锁，不改变战斗或录像。 */
+    public boolean lantern(int id) {
+        if (id < 0 || id > 3 || totalStars() < TrialGoal.threshold(id)) return false;
+        lantern = id;
+        return true;
+    }
+
     public int rounds() { return rounds; }
     public int victories() { return victories; }
     public int kills() { return kills; }
@@ -73,7 +95,7 @@ public final class Logbook {
     public boolean discover(EnemyType type) { return discoveries.add(type); }
     Set<EnemyType> discoveries() { return EnumSet.copyOf(discoveries); }
 
-    /** 勋章是永久进度的唯一来源。开局把权限数值复制到战局，之后不再随档案变化。 */
+    /** 勋章是常规进阶解锁的唯一来源。开局复制权限后不再随档案变化。 */
     public int unlockMask() {
         int mask = 0;
         for (Badge badge : badges) mask |= badge.unlockBit();
@@ -94,6 +116,12 @@ public final class Logbook {
         }
         last = recording;
         current = null;
+        if (last.trial()) {
+            // 两局分别达成无漏怪和特殊目标时也能集满三星。试炼不累计常规战绩或勋章。
+            int map = last.map();
+            setTrial(map, stamps(map) | TrialGoal.stamps(last), Math.max(trialScore(map), last.score()));
+            return Set.of();
+        }
         rounds++;
         kills += last.kills();
         if (last.phase() == Phase.WON) {
@@ -113,6 +141,14 @@ public final class Logbook {
 
     void setBest(int map, Difficulty difficulty, Best value) {
         records[map - 1][difficulty.ordinal()] = value;
+    }
+
+    void setTrial(int map, int mask, int score) {
+        if ((mask & ~7) != 0 || (mask != 0 && (mask & TrialGoal.VICTORY) == 0) || score < 0) {
+            throw new IllegalArgumentException("异常的试炼纪录");
+        }
+        stamps[map - 1] = mask;
+        trialScores[map - 1] = score;
     }
 
     void restore(int rounds, int victories, int kills, Recording last, Set<Badge> awards) {

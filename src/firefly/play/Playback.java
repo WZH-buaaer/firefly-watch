@@ -1,6 +1,5 @@
 package firefly.play;
 
-import firefly.data.Atlas;
 import firefly.data.Loadout;
 import firefly.data.Stage;
 import firefly.engine.Game;
@@ -12,16 +11,17 @@ public final class Playback {
     private final Game game;
     private final int orderCount;
     private int cursor;
+    private int trialCount;
 
     public Playback(Recording source) {
-        this(source, Atlas.stage(source.map()), source.orders().size());
+        this(source, source.stage(), source.orders().size());
     }
 
     private Playback(Recording source, Stage stage, int orderCount) {
         this.source = source;
         this.orderCount = orderCount;
         // 只使用当时已获得的权限，回看录像不会受本次结算后点亮的勋章影响。
-        Loadout loadout = new Loadout(source.map(), source.unlockMask());
+        Loadout loadout = new Loadout(source.map(), source.unlockMask(), source.trial());
         game = new Game(stage, source.difficulty(), source.seed(), loadout);
         applyPending();
     }
@@ -47,6 +47,7 @@ public final class Playback {
             if (!next.execute(game)) {
                 throw new IllegalArgumentException("无法重现第 " + (cursor + 1) + " 条指令");
             }
+            if (TrialGoal.tracks(game, next)) trialCount++;
             cursor++;
         }
         if (complete() && (cursor != orderCount ||
@@ -71,6 +72,10 @@ public final class Playback {
 
     public Game game() {
         return game;
+    }
+
+    public TrialGoal trialGoal() {
+        return TrialGoal.live(game, trialCount);
     }
 
     public Game fastForward() {

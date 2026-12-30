@@ -11,7 +11,7 @@ import static firefly.ui.Ink.*;
 final class Landscape {
     private final BufferedImage lake = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
 
-    Landscape() {
+    Landscape(int lantern) {
         Graphics2D g = lake.createGraphics();
         quality(g);
         Random random = new Random(719);
@@ -64,7 +64,7 @@ final class Landscape {
         Art.tree(g,835,622,275);
         Art.tree(g,739,654,163);
         glow(g,1042,538,281,alpha(GOLD,80));
-        Art.cottage(g,1040,445,411);
+        Art.cottage(g,1040,445,411,lantern);
         Art.tree(g,1352,781,419);
         Art.tree(g,12,788,668);
         Art.tree(g,140,859,416);

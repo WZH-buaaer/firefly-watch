@@ -5,6 +5,7 @@ import firefly.data.Branch;
 import firefly.data.Difficulty;
 import firefly.data.EnemyType;
 import firefly.data.Loadout;
+import firefly.data.Mechanism;
 import firefly.data.Point;
 import firefly.data.Relic;
 import firefly.data.Spawn;
@@ -12,6 +13,7 @@ import firefly.data.SpiritType;
 import firefly.data.Stage;
 import firefly.data.Talent;
 import firefly.data.TowerType;
+import firefly.data.Trial;
 import firefly.data.Waves;
 
 import java.util.ArrayDeque;
@@ -36,6 +38,7 @@ public final class Game {
     private static final int COIN_BONUS = 2;
 
     private final Stage stage;
+    private final Trial trial;
     private final Difficulty difficulty;
     private final long seed;
     private final Loadout loadout;
@@ -69,17 +72,24 @@ public final class Game {
     private int baseScore;
 
     public Game(Stage stage, Difficulty difficulty, long seed) {
-        this(stage,difficulty,seed,new Loadout(stage.id(),0));
+        this(stage,difficulty,seed,new Loadout(stage.id(),stage.trial() ? 15 : 0, stage.trial()));
     }
 
     public Game(Stage stage, Difficulty difficulty, long seed, Loadout loadout) {
         this.loadout = Objects.requireNonNull(loadout);
-        if (loadout.map() != stage.id()) {
+        if (loadout.map() != stage.id() || loadout.trial() != stage.trial()) {
             throw new IllegalArgumentException("装备方案不属于当前地图");
         }
         this.stage = Objects.requireNonNull(stage);
         this.difficulty = Objects.requireNonNull(difficulty);
         this.seed = seed;
+        trial = stage.trial() ? Trial.of(stage.id()) : null;
+        if (trial != null) {
+            if (!stage.equals(trial.stage()) || seed != trial.seed() || difficulty != Difficulty.NORMAL) {
+                throw new IllegalArgumentException("试炼配置与地图不符");
+            }
+            if (trial.relic() != null) relics.add(trial.relic());
+        }
         coins = stage.coins();
         lives = maxLives = stage.lives();
 
@@ -189,6 +199,11 @@ public final class Game {
     public int mechanismCooldown(int index) {
         MechanismState state = combat.mechanism(index);
         return state == null ? 0 : state.cooldown();
+    }
+
+    /** 怒潮三线的水闸和弩炮冷却减半。战场上的进度环和机关计时共用此值。 */
+    public int mechanismDuration(Mechanism.Kind kind) {
+        return trial == Trial.FLOOD ? kind.cooldown() / 2 : kind.cooldown();
     }
 
     public int mechanismActive(int index) {
@@ -504,7 +519,7 @@ public final class Game {
     void onKill(Enemy enemy) {
         kills++;
         int base = enemy.type().reward();
-        int amount = base == 0 ? 0 : base + (owns(Relic.COIN) ? COIN_BONUS : 0);
+        int amount = base == 0 || trial == Trial.VAULT ? 0 : base + (owns(Relic.COIN) ? COIN_BONUS : 0);
         coins += amount;
         baseScore += base * 10;
         if (amount > 0) emit(Fx.change(Kind.KILL, enemy.x(), enemy.y(), amount));
@@ -553,6 +568,9 @@ public final class Game {
     private List<Relic> drawRelics() {
         List<Relic> pool = new ArrayList<>(List.of(Relic.values()));
         pool.removeAll(relics);
+        // 试炼以初始生命判定无伤，禁用回血；金库的击杀不产金币，移除无效钱袋。
+        if (trial != null) pool.remove(Relic.HEART);
+        if (trial == Trial.VAULT) pool.remove(Relic.COIN);
         List<Relic> result = new ArrayList<>(3);
         while (result.size() < 3 && !pool.isEmpty()) {
             int index = relicRandom.nextInt(pool.size());
